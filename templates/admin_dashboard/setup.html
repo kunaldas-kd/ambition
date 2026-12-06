@@ -1,0 +1,130 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}AMBITION Details &amp; Logo Setup | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">AMBITION Institute Details &amp; Logo</h1>
+        <p class="text-muted small mb-0">Each section below saves independently and updates the live public website immediately.</p>
+    </div>
+    <a href="{% url 'dashboard:home' %}" class="btn btn-outline-secondary btn-sm">Back to Dashboard</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4 text-center mb-4">
+            <h2 class="h6 mb-3">Live Branding Preview</h2>
+            {% if site.has_logo %}
+                <img src="{{ site.logo.url }}" alt="{{ site.institute_name }} Logo" class="img-fluid rounded-3 border p-2 mb-2 bg-white" style="max-height:130px; object-fit:contain;">
+                <div class="small text-success fw-semibold mb-2"><i class="fa-solid fa-circle-check me-1"></i> Official logo active</div>
+            {% else %}
+                <div class="border rounded-3 p-4 mb-3 bg-light text-muted small">
+                    <i class="fa-regular fa-image fa-2x mb-2 d-block"></i>
+                    No logo uploaded yet. Upload PNG, JPG, or WEBP in Section 1.
+                </div>
+            {% endif %}
+
+            {% if site.favicon %}
+                <hr>
+                <div class="small text-muted mb-1">Browser Favicon:</div>
+                <img src="{{ site.favicon.url }}" alt="Favicon" style="height:32px; width:32px; object-fit:contain;">
+            {% endif %}
+
+            <hr>
+            <div class="text-start small d-grid gap-1">
+                <div><strong>Name:</strong> {{ site.institute_name }}</div>
+                <div><strong>Tagline:</strong> {{ site.tagline }}</div>
+                <div><strong>Phone:</strong> {{ site.contact_phone|default:"Not set" }}</div>
+                <div><strong>Email:</strong> {{ site.contact_email|default:"Not set" }}</div>
+                <div><strong>WhatsApp:</strong> {{ site.whatsapp_number|default:"Not set" }}</div>
+                <div><strong>Location:</strong> {{ site.location_label|default:"Not set" }}</div>
+                <div><strong>Hours:</strong> {{ site.office_hours|default:"Not set" }}</div>
+                <div><strong>Admission Fee:</strong> INR {{ site.default_admission_fee }}</div>
+                <div><strong>Monthly Fee:</strong> INR {{ site.default_monthly_fee }}</div>
+            </div>
+        </div>
+
+        <div class="amb-card p-3 small">
+            <h3 class="h6 mb-2">Section Quick Jump</h3>
+            <div class="d-grid gap-1">
+                <a href="#sec-branding" class="btn btn-outline-primary btn-sm text-start">1. Institute Branding &amp; Logo</a>
+                <a href="#sec-contact" class="btn btn-outline-primary btn-sm text-start">2. Contact, Address &amp; WhatsApp</a>
+                <a href="#sec-homepage" class="btn btn-outline-primary btn-sm text-start">3. Homepage Hero &amp; About Text</a>
+                <a href="#sec-social" class="btn btn-outline-primary btn-sm text-start">4. Social Media Links</a>
+                <a href="#sec-fees" class="btn btn-outline-primary btn-sm text-start">5. Default Admission &amp; Monthly Fees</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8 d-grid gap-4">
+        <!-- Section 1: Institute Branding & Logo -->
+        <div class="amb-card p-4" id="sec-branding">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">1. Institute Branding &amp; Logo</h2>
+                {% if site.has_logo %}<span class="badge text-bg-success">Logo Active</span>{% else %}<span class="badge text-bg-warning text-dark">Pending Logo</span>{% endif %}
+            </div>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="branding">
+                {{ branding_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Branding &amp; Logo</button>
+            </form>
+        </div>
+
+        <!-- Section 2: Contact, Address & WhatsApp -->
+        <div class="amb-card p-4" id="sec-contact">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">2. Contact, Address &amp; WhatsApp</h2>
+                {% if site.contact_phone and site.contact_email %}<span class="badge text-bg-success">Configured</span>{% else %}<span class="badge text-bg-secondary">Incomplete</span>{% endif %}
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="contact">
+                {{ contact_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Contact Details</button>
+            </form>
+        </div>
+
+        <!-- Section 3: Homepage Hero & About Content -->
+        <div class="amb-card p-4" id="sec-homepage">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">3. Homepage Hero &amp; About Content</h2>
+                <span class="badge text-bg-light border">Live on Home &amp; About</span>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="homepage">
+                {{ homepage_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Homepage &amp; About Text</button>
+            </form>
+        </div>
+
+        <!-- Section 4: Social Media Links -->
+        <div class="amb-card p-4" id="sec-social">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">4. Official Social Media Links</h2>
+                {% if site.youtube_url or site.telegram_url or site.facebook_url %}<span class="badge text-bg-success">Linked</span>{% else %}<span class="badge text-bg-light border">Optional</span>{% endif %}
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="social">
+                {{ social_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Social Links</button>
+            </form>
+        </div>
+
+        <!-- Section 5: Default Admission & Monthly Fees -->
+        <div class="amb-card p-4" id="sec-fees">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">5. Default Admission &amp; Monthly Fees</h2>
+                <span class="badge text-bg-light border">Pre-filled in Payments &amp; Admissions</span>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="fees">
+                {{ fee_form.as_p }}
+                <button type="submit" class="btn btn-amb-gold btn-sm">Save Fee Defaults</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

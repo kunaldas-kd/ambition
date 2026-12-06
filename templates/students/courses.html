@@ -1,0 +1,23 @@
+{% extends "students/base_student.html" %}
+{% block title %}My Courses | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-4">My Enrolled Courses</h1>
+<div class="row g-3">
+    {% for e in enrolments %}
+    <div class="col-md-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between mb-2">
+                <span class="amb-badge-soft">{{ e.course.category.name }}</span>
+                <span class="badge text-bg-success">{{ e.get_status_display }}</span>
+            </div>
+            <h2 class="h5">{{ e.course.title }}</h2>
+            <p class="small text-muted mb-2">Enrolled: {{ e.enrolled_at|date:"d M Y" }}</p>
+            <p class="small mb-3"><strong>Batch:</strong> {{ e.batch.name|default:"Not assigned" }} {% if e.batch %}&bull; {{ e.batch.timing_label }}{% endif %}</p>
+            <a href="{% url 'students:syllabus' e.course_id %}" class="btn btn-amb-primary btn-sm">View Course Syllabus</a>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12"><div class="amb-card p-4 text-muted">No enrolments found.</div></div>
+    {% endfor %}
+</div>
+{% endblock %}

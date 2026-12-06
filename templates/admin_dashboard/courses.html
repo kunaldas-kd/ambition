@@ -1,0 +1,63 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Courses | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Course Management</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="courses" module_label="Courses" %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Course{% else %}Create Course{% endif %}</h2>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Course</button>
+                {% if editing %}<a href="{% url 'dashboard:courses' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <form method="get" class="amb-card p-3 mb-3 d-flex gap-2">
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search courses...">
+            <select name="category" class="form-select form-select-sm">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-amb-primary btn-sm">Filter</button>
+            <a href="{% url 'dashboard:courses' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </form>
+
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Course</th><th>Mode</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for c in page_obj %}
+                        <tr>
+                            <td><strong>{{ c.title }}</strong><br><span class="text-muted">{{ c.category.name }} &bull; {{ c.duration }}</span></td>
+                            <td>{{ c.get_learning_mode_display }}</td>
+                            <td>
+                                <span class="badge {% if c.is_published %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if c.is_published %}Published{% else %}Draft{% endif %}</span>
+                                {% if c.is_featured %}<span class="badge text-bg-warning text-dark">Featured</span>{% endif %}
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <a href="?edit={{ c.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_publish"><input type="hidden" name="course_id" value="{{ c.id }}"><button type="submit" class="btn btn-outline-secondary btn-sm">{% if c.is_published %}Unpublish{% else %}Publish{% endif %}</button></form>
+                                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="course_id" value="{{ c.id }}"><button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Delete or archive this course?">Del</button></form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-muted text-center">No courses found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}

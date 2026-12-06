@@ -1,0 +1,63 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Results &amp; Test Analytics | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Results &amp; Performance Analytics</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="results" module_label="Results" %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Published Result{% else %}Publish Verified Achiever Result{% endif %}</h2>
+            <p class="small text-muted">Only published when both Verified and Consent Obtained are checked.</p>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">{% if editing %}Update Result{% else %}Save Result{% endif %}</button>
+                    {% if editing %}<a href="{% url 'dashboard:results' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        {% if show_attempts %}
+        <div class="amb-card p-3 mb-4">
+            <h2 class="h5 mb-3">Recent Student Mock Test Attempts</h2>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Student</th><th>Test</th><th>Score</th><th>Accuracy</th><th>View</th></tr></thead>
+                    <tbody>
+                        {% for a in attempts %}
+                        <tr>
+                            <td>{{ a.student.full_name }}</td>
+                            <td>{{ a.mock_test.title }}</td>
+                            <td>{{ a.obtained_marks }} / {{ a.mock_test.total_marks }}</td>
+                            <td>{{ a.accuracy_percent }}%</td>
+                            <td><a href="{% url 'assessments:result' a.id %}" class="btn btn-outline-primary btn-sm">Detail</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-muted text-center">No test attempts yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="amb-card p-3">
+            <h2 class="h5 mb-3">Published Public Results</h2>
+            {% for r in published_results %}
+            <div class="border-bottom py-2 d-flex justify-content-between align-items-center gap-2 small">
+                <div><strong>{{ r.student_name }}</strong> — {{ r.exam_name }} ({{ r.year }}) | {{ r.rank_or_score }}</div>
+                <div class="d-flex gap-1">
+                    <a href="?edit={{ r.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="result_id" value="{{ r.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                </div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No public results recorded.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

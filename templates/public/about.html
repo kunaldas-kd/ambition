@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}About AMBITION | {{ site_settings.institute_name }}{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">About {{ site_settings.institute_name }}</h1>
+        <p class="text-white-50 mb-0">{{ site_settings.tagline }} — {{ site_settings.descriptor }}</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="amb-card p-4 mb-4">
+                    <h2 class="h4 mb-3">Our Mission &amp; Coaching Approach</h2>
+                    <p>{{ site_settings.about_summary }}</p>
+                    <p class="mb-0 text-muted">{{ site_settings.about_mission }}</p>
+                </div>
+
+                <div class="amb-card p-4">
+                    <h2 class="h4 mb-3">Examination Tracks Covered</h2>
+                    <div class="row g-3">
+                        {% for cat in categories %}
+                        <div class="col-md-6">
+                            <div class="border rounded-3 p-3 h-100">
+                                <h3 class="h6 mb-1">{{ cat.name }}</h3>
+                                <p class="small text-muted mb-0">{{ cat.exams_covered }}</p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="amb-card p-4 mb-4">
+                    <h3 class="h5 mb-3">Institute Highlights</h3>
+                    <ul class="list-unstyled d-grid gap-2 small mb-0">
+                        <li><i class="fa-solid fa-location-dot text-primary me-2"></i>{{ site_settings.location_label }}</li>
+                        {% if site_settings.office_hours %}
+                        <li><i class="fa-solid fa-clock text-primary me-2"></i>{{ site_settings.office_hours }}</li>
+                        {% endif %}
+                        <li><i class="fa-solid fa-shield-check text-primary me-2"></i>Honest claims: verified results &amp; official exam source links only</li>
+                    </ul>
+                </div>
+                <div class="amb-card p-4 bg-light">
+                    <h3 class="h6 mb-2">Have Questions?</h3>
+                    <p class="small text-muted mb-3">Explore our published courses or send an admission enquiry for personal counselling.</p>
+                    <a href="{% url 'admissions:admission' %}" class="btn btn-amb-primary w-100">Submit Admission Enquiry</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

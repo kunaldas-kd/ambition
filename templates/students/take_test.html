@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}{{ mock_test.title }} | AMBITION Mock Test{% endblock %}
+{% block content %}
+<section class="py-4">
+    <div class="container">
+        <div class="amb-card p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3 sticky-top bg-white" style="top:10px; z-index:900;">
+            <div>
+                <h1 class="h5 mb-0">{{ mock_test.title }}</h1>
+                <div class="small text-muted">Attempt #{{ attempt.id }} &bull; {{ question_rows|length }} Question(s)</div>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="badge text-bg-dark fs-6 px-3 py-2" id="test-timer" aria-live="polite">
+                    <i class="fa-regular fa-clock me-1"></i> <span id="timer-display">--:--</span>
+                </div>
+                <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#submitConfirmModal">
+                    Submit Test
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <form method="post" action="{% url 'assessments:submit' attempt.id %}" id="mock-test-form" data-save-url="{% url 'assessments:save_answer' attempt.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="auto_submit" id="auto-submit-flag" value="0">
+                    {% for row in question_rows %}
+                    <div class="amb-card p-4 mb-3 question-card" id="question-block-{{ row.question.id }}">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="amb-badge-soft">Q{{ forloop.counter }} &bull; {{ row.question.subject_name }}</span>
+                            <span class="small text-muted">{{ row.question.marks }} Marks</span>
+                        </div>
+                        <p class="fw-semibold mb-3">{{ row.question.question_text }}</p>
+                        <div class="d-grid gap-2 mb-3">
+                            <label class="border rounded-3 p-2 d-flex align-items-center gap-2 cursor-pointer">
+                                <input class="form-check-input mt-0 q-option" type="radio" name="q_{{ row.question.id }}" value="A" data-qid="{{ row.question.id }}" {% if row.selected == 'A' %}checked{% endif %}>
+                                <span class="small"><strong>A.</strong> {{ row.question.option_a }}</span>
+                            </label>
+                            <label class="border rounded-3 p-2 d-flex align-items-center gap-2 cursor-pointer">
+                                <input class="form-check-input mt-0 q-option" type="radio" name="q_{{ row.question.id }}" value="B" data-qid="{{ row.question.id }}" {% if row.selected == 'B' %}checked{% endif %}>
+                                <span class="small"><strong>B.</strong> {{ row.question.option_b }}</span>
+                            </label>
+                            <label class="border rounded-3 p-2 d-flex align-items-center gap-2 cursor-pointer">
+                                <input class="form-check-input mt-0 q-option" type="radio" name="q_{{ row.question.id }}" value="C" data-qid="{{ row.question.id }}" {% if row.selected == 'C' %}checked{% endif %}>
+                                <span class="small"><strong>C.</strong> {{ row.question.option_c }}</span>
+                            </label>
+                            <label class="border rounded-3 p-2 d-flex align-items-center gap-2 cursor-pointer">
+                                <input class="form-check-input mt-0 q-option" type="radio" name="q_{{ row.question.id }}" value="D" data-qid="{{ row.question.id }}" {% if row.selected == 'D' %}checked{% endif %}>
+                                <span class="small"><strong>D.</strong> {{ row.question.option_d }}</span>
+                            </label>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="form-check">
+                                <input class="form-check-input q-review" type="checkbox" name="review_{{ row.question.id }}" id="rev-{{ row.question.id }}" data-qid="{{ row.question.id }}" {% if row.marked %}checked{% endif %}>
+                                <label class="form-check-label small text-warning fw-semibold" for="rev-{{ row.question.id }}">Mark for Review</label>
+                            </div>
+                            <button type="button" class="btn btn-link btn-sm text-muted p-0 clear-opt" data-qid="{{ row.question.id }}">Clear selection</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </form>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="amb-card p-4 sticky-top" style="top:85px;">
+                    <h2 class="h6 mb-3">Question Navigator</h2>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        {% for row in question_rows %}
+                        <a href="#question-block-{{ row.question.id }}" id="nav-pill-{{ row.question.id }}"
+                           class="btn btn-sm {% if row.marked %}btn-warning{% elif row.selected %}btn-success{% else %}btn-outline-secondary{% endif %}"
+                           style="width:40px;">{{ forloop.counter }}</a>
+                        {% endfor %}
+                    </div>
+                    <div class="small text-muted d-grid gap-1">
+                        <span><span class="badge text-bg-success">&nbsp;</span> Answered</span>
+                        <span><span class="badge text-bg-warning">&nbsp;</span> Marked for Review</span>
+                        <span><span class="badge border text-dark">&nbsp;</span> Unanswered</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Submit Confirmation Modal -->
+<div class="modal fade" id="submitConfirmModal" tabindex="-1" aria-labelledby="submitModalTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="submitModalTitle">Confirm Final Submission</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small">
+                Are you sure you want to submit this mock test? Once submitted, answers cannot be edited.
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Continue Test</button>
+                <button type="button" class="btn btn-success btn-sm" id="confirm-submit-btn">Yes, Submit &amp; Evaluate</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ remaining_seconds|json_script:"amb-remaining-sec" }}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    let remaining = JSON.parse(document.getElementById("amb-remaining-sec").textContent);
+    const timerEl = document.getElementById("timer-display");
+    const formEl = document.getElementById("mock-test-form");
+    const autoFlag = document.getElementById("auto-submit-flag");
+    const saveUrl = formEl.dataset.saveUrl;
+    const csrfToken = formEl.querySelector("[name=csrfmiddlewaretoken]").value;
+
+    function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    timerEl.textContent = formatTime(remaining);
+    const interval = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+            clearInterval(interval);
+            timerEl.textContent = "00:00";
+            autoFlag.value = "1";
+            formEl.submit();
+            return;
+        }
+        timerEl.textContent = formatTime(remaining);
+    }, 1000);
+
+    function updatePill(qid) {
+        const pill = document.getElementById(`nav-pill-${qid}`);
+        const checked = document.querySelector(`input[name='q_${qid}']:checked`);
+        const marked = document.getElementById(`rev-${qid}`).checked;
+        pill.className = "btn btn-sm " + (marked ? "btn-warning" : checked ? "btn-success" : "btn-outline-secondary");
+    }
+
+    async function persistQuestion(qid) {
+        const checked = document.querySelector(`input[name='q_${qid}']:checked`);
+        const marked = document.getElementById(`rev-${qid}`).checked;
+        updatePill(qid);
+        const resp = await fetch(saveUrl, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
+            body: JSON.stringify({
+                question_id: Number(qid),
+                selected_option: checked ? checked.value : "",
+                is_marked_for_review: marked
+            })
+        });
+        const data = await resp.json();
+        if (data.expired && data.redirect) {
+            window.location.href = data.redirect;
+        }
+    }
+
+    document.querySelectorAll(".q-option, .q-review").forEach((el) => {
+        el.addEventListener("change", () => persistQuestion(el.dataset.qid));
+    });
+
+    document.querySelectorAll(".clear-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const qid = btn.dataset.qid;
+            document.querySelectorAll(`input[name='q_${qid}']`).forEach((r) => (r.checked = false));
+            persistQuestion(qid);
+        });
+    });
+
+    document.getElementById("confirm-submit-btn").addEventListener("click", () => {
+        formEl.submit();
+    });
+});
+</script>
+{% endblock %}

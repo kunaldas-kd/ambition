@@ -1,0 +1,81 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Mock Tests &amp; Question Bank | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Mock Tests &amp; Question Bank</h1>
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4 mb-3">
+            <h2 class="h5 mb-3">{% if editing_test %}Edit Mock Test{% else %}Create Mock Test{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_test">
+                {% if editing_test %}<input type="hidden" name="test_id" value="{{ editing_test.id }}">{% endif %}
+                {{ test_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">{% if editing_test %}Update Mock Test{% else %}Save Mock Test{% endif %}</button>
+                    {% if editing_test %}<a href="{% url 'dashboard:tests' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="amb-card p-3 mb-4">
+            <h2 class="h5 mb-3">Mock Tests</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Title</th><th>Duration</th><th>Marks</th><th>Questions</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for t in tests %}
+                        <tr>
+                            <td><a href="?test={{ t.id }}" class="fw-semibold">{{ t.title }}</a></td>
+                            <td>{{ t.duration_minutes }}m</td>
+                            <td>{{ t.total_marks }}</td>
+                            <td>{{ t.question_count }}</td>
+                            <td>{% if t.is_published %}<span class="badge text-bg-success">Published</span>{% else %}<span class="badge text-bg-secondary">Draft</span>{% endif %}</td>
+                            <td>
+                                <a href="?edit_test={{ t.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="toggle_publish"><input type="hidden" name="test_id" value="{{ t.id }}"><button type="submit" class="btn btn-outline-secondary btn-sm">Toggle Publish</button></form>
+                                <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="delete_test"><input type="hidden" name="test_id" value="{{ t.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if selected_test %}
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Question Bank: {{ selected_test.title }}</h2>
+            <form method="post" class="border rounded-3 p-3 mb-4 bg-light">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_question">
+                <input type="hidden" name="test_id" value="{{ selected_test.id }}">
+                {% if editing_question %}<input type="hidden" name="question_id" value="{{ editing_question.id }}">{% endif %}
+                <div class="row g-2">{{ question_form.as_p }}</div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm">{% if editing_question %}Update Question{% else %}Add Question{% endif %}</button>
+                    {% if editing_question %}<a href="?test={{ selected_test.id }}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+
+            {% for q in questions %}
+            <div class="border-bottom py-2 small d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <strong>Q{{ q.display_order }} ({{ q.subject_name }} | {{ q.marks }}m):</strong> {{ q.question_text }}<br>
+                    <span class="text-muted">A: {{ q.option_a }} | B: {{ q.option_b }} | C: {{ q.option_c }} | D: {{ q.option_d }}</span>
+                    <span class="badge text-bg-success ms-1">Ans: {{ q.correct_option }}</span>
+                </div>
+                <div class="d-flex gap-1">
+                    <a href="?test={{ selected_test.id }}&edit_question={{ q.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_question"><input type="hidden" name="question_id" value="{{ q.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                </div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No questions added yet.</p>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Study Materials | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Study Materials Management</h1>
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Material{% else %}Upload Study Material{% endif %}</h2>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm w-100">Save Material</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Title</th><th>Course</th><th>Access</th><th>Downloads</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for m in materials_list %}
+                        <tr>
+                            <td><strong>{{ m.title }}</strong><br><span class="text-muted">{{ m.file_type }}</span></td>
+                            <td>{{ m.course.title|default:"General" }}</td>
+                            <td>{% if m.is_public %}<span class="badge text-bg-success">Public</span>{% else %}<span class="badge text-bg-warning text-dark">Enrolled Only</span>{% endif %}</td>
+                            <td>{{ m.download_count }}</td>
+                            <td class="d-flex gap-1">
+                                <a href="?edit={{ m.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <a href="{% url 'materials:download' m.id %}" class="btn btn-outline-secondary btn-sm">File</a>
+                                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="material_id" value="{{ m.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

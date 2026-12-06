@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}{{ site_settings.institute_name }} | {{ site_settings.tagline }}{% endblock %}
+{% block content %}
+
+<!-- Hero Section -->
+<section class="amb-hero">
+    <div class="container">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <span class="amb-badge-gold mb-3"><i class="fa-solid fa-award"></i> {{ site_settings.descriptor }}</span>
+                <h1 class="display-5 text-white mb-3">{{ site_settings.hero_title }}</h1>
+                <p class="lead text-white-50 mb-4">
+                    <strong class="text-warning">{{ site_settings.tagline }}</strong> — {{ site_settings.hero_subtitle }}
+                </p>
+                <div class="d-flex flex-wrap gap-3">
+                    <a href="{% url 'admissions:admission' %}" class="btn btn-amb-gold btn-lg">
+                        <i class="fa-solid fa-paper-plane me-2"></i>Submit Admission Enquiry
+                    </a>
+                    <a href="{% url 'courses:list' %}" class="btn btn-outline-light btn-lg">
+                        <i class="fa-solid fa-book-open me-2"></i>Explore Courses
+                    </a>
+                    <a href="{% url 'courses:syllabus_directory' %}" class="btn btn-outline-info btn-lg">
+                        <i class="fa-solid fa-file-pdf me-2"></i>Digital Syllabus
+                    </a>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="amb-hero-card">
+                    <h2 class="h5 text-warning mb-3"><i class="fa-solid fa-bolt me-2"></i>Inside the AMBITION Platform</h2>
+                    <ul class="list-unstyled d-grid gap-3 mb-0 small text-white">
+                        <li class="d-flex gap-2">
+                            <i class="fa-solid fa-check-circle text-warning mt-1"></i>
+                            <span><strong>Digital Course-Wise Syllabus:</strong> Browse Subject &rarr; Chapter &rarr; Topic coverage &amp; download approved PDFs without paper waste.</span>
+                        </li>
+                        <li class="d-flex gap-2">
+                            <i class="fa-solid fa-check-circle text-warning mt-1"></i>
+                            <span><strong>Automated Next-Day Class Reminders:</strong> Timely batch schedule alerts via In-App, Email &amp; configured messaging channels.</span>
+                        </li>
+                        <li class="d-flex gap-2">
+                            <i class="fa-solid fa-check-circle text-warning mt-1"></i>
+                            <span><strong>Timed Online Mock Tests:</strong> Server-evaluated test engine with negative marking &amp; subject-wise accuracy analytics.</span>
+                        </li>
+                        <li class="d-flex gap-2">
+                            <i class="fa-solid fa-check-circle text-warning mt-1"></i>
+                            <span><strong>Verified Exam Updates:</strong> Recruitment notices linked directly to official issuing authority portals.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Exam Categories -->
+<section class="py-5 bg-white border-bottom">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+            <div>
+                <span class="amb-badge-soft mb-2">Examination Focus</span>
+                <h2 class="h3 mb-1">Government Examination Categories</h2>
+                <p class="text-muted small mb-0">
+                    Examination categories listed below represent major competitive tracks. Only administrator-confirmed courses are published as currently running.
+                </p>
+            </div>
+            <a href="{% url 'courses:list' %}" class="btn btn-outline-primary btn-sm">View Available Courses &rarr;</a>
+        </div>
+
+        <div class="row g-3">
+            {% for cat in categories %}
+            <div class="col-sm-6 col-lg-3">
+                <a href="{% url 'courses:list' %}?category={{ cat.slug }}" class="text-decoration-none text-dark">
+                    <div class="amb-card amb-card-hover p-3 h-100">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge text-bg-primary p-2"><i class="{{ cat.icon_class }}"></i></span>
+                            <h3 class="h6 mb-0">{{ cat.name }}</h3>
+                        </div>
+                        <p class="small text-muted mb-0">{{ cat.exams_covered }}</p>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- Featured Courses -->
+<section class="py-5">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+            <div>
+                <span class="amb-badge-gold mb-2">Published Courses</span>
+                <h2 class="h3 mb-1">Featured Coaching Programmes</h2>
+                <p class="text-muted small mb-0">Courses currently approved and published by the AMBITION academic desk.</p>
+            </div>
+            <a href="{% url 'courses:list' %}" class="btn btn-amb-primary btn-sm">All Courses</a>
+        </div>
+
+        {% if featured_courses %}
+        <div class="row g-4">
+            {% for course in featured_courses %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card amb-card-hover h-100 d-flex flex-column p-4">
+                    <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+                        <span class="amb-badge-soft">{{ course.category.name }}</span>
+                        {% if course.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <h3 class="h5 mb-2">{{ course.title }}</h3>
+                    <p class="text-muted small flex-grow-1">{{ course.short_summary }}</p>
+                    <div class="d-flex flex-wrap gap-2 small text-muted mb-3">
+                        <span><i class="fa-regular fa-clock me-1"></i>{{ course.duration }}</span>
+                        <span><i class="fa-solid fa-laptop-house me-1"></i>{{ course.get_learning_mode_display }}</span>
+                        {% if course.show_fee_publicly and course.fee %}
+                        <span class="fw-semibold text-dark"><i class="fa-solid fa-indian-rupee-sign me-1"></i>{{ course.fee }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'courses:detail' course.slug %}" class="btn btn-amb-primary btn-sm flex-grow-1">Course &amp; Syllabus</a>
+                        <a href="{% url 'admissions:admission' %}?course={{ course.slug }}" class="btn btn-outline-secondary btn-sm">Enquire</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="amb-card p-4 text-center text-muted">No courses are currently published. Check back soon or submit an enquiry.</div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Why Choose AMBITION + Latest Notices + Resources -->
+<section class="py-5 bg-white border-top border-bottom">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <span class="amb-badge-soft mb-2">Institute Overview</span>
+                <h2 class="h3 mb-3">Why Aspirants Choose AMBITION</h2>
+                <p class="text-muted small">{{ site_settings.about_summary }}</p>
+                <div class="d-grid gap-3 mt-3">
+                    <div class="amb-stat-card">
+                        <h3 class="h6 mb-1">1. Digital-First Syllabus Access</h3>
+                        <p class="small text-muted mb-0">Always-current versioned course syllabi online, eliminating repeated printing and outdated handouts.</p>
+                    </div>
+                    <div class="amb-stat-card gold">
+                        <h3 class="h6 mb-1">2. Automated Class Discipline</h3>
+                        <p class="small text-muted mb-0">Batch timetables with automated next-day class reminders so no session is missed.</p>
+                    </div>
+                    <div class="amb-stat-card navy">
+                        <h3 class="h6 mb-1">3. Honest &amp; Transparent Guidance</h3>
+                        <p class="small text-muted mb-0">Official recruitment links, verified results only, and zero false guarantees.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="row g-4">
+                    <div class="col-12">
+                        <div class="amb-card p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h3 class="h5 mb-0"><i class="fa-solid fa-bullhorn text-primary me-2"></i>Latest Examination Updates</h3>
+                                <a href="{% url 'notices:exam_updates' %}" class="small fw-semibold">View All &rarr;</a>
+                            </div>
+                            {% if notices %}
+                            <div class="list-group list-group-flush">
+                                {% for notice in notices %}
+                                <div class="list-group-item px-0">
+                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                        <div>
+                                            <div class="fw-semibold small">{{ notice.title }}</div>
+                                            <div class="text-muted" style="font-size:0.8rem;">
+                                                Source: {{ notice.issuing_authority }} &bull; Date: {{ notice.notice_date|date:"d M Y" }}
+                                                {% if notice.deadline %}&bull; Deadline: {{ notice.deadline|date:"d M Y" }}{% endif %}
+                                            </div>
+                                        </div>
+                                        {% if notice.official_url %}
+                                        <a href="{{ notice.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">Official Link</a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p class="text-muted small mb-0">No active notices published yet.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="amb-card p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h3 class="h5 mb-0"><i class="fa-solid fa-file-arrow-down text-warning me-2"></i>Educational Resources</h3>
+                                <a href="{% url 'materials:list' %}" class="small fw-semibold">Browse Materials &rarr;</a>
+                            </div>
+                            {% if public_materials %}
+                            <div class="row g-2">
+                                {% for mat in public_materials %}
+                                <div class="col-sm-6">
+                                    <div class="border rounded-3 p-2 d-flex justify-content-between align-items-center gap-2">
+                                        <div class="text-truncate small">
+                                            <span class="badge text-bg-light border me-1">{{ mat.file_type }}</span>
+                                            {{ mat.title }}
+                                        </div>
+                                        <a href="{% url 'materials:download' mat.id %}" class="btn btn-sm btn-outline-primary" aria-label="Download {{ mat.title }}">
+                                            <i class="fa-solid fa-download"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p class="text-muted small mb-0">Public materials will appear here once uploaded.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Faculty & Verified Results / Testimonials -->
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h4 mb-0">Verified Faculty</h2>
+                    <a href="{% url 'faculty:list' %}" class="small fw-semibold">All Faculty &rarr;</a>
+                </div>
+                {% if faculty_members %}
+                <div class="row g-3">
+                    {% for f in faculty_members %}
+                    <div class="col-sm-6">
+                        <div class="amb-card p-3 h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <h3 class="h6 mb-1">{{ f.name }}</h3>
+                                {% if f.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                            </div>
+                            <div class="small text-primary fw-semibold">{{ f.subject }}</div>
+                            <div class="small text-muted">{{ f.qualification }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="amb-card p-3 text-muted small">Verified faculty profiles will be displayed after approval.</div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h4 mb-0">Verified Results &amp; Student Voices</h2>
+                    <a href="{% url 'results:list' %}" class="small fw-semibold">View All &rarr;</a>
+                </div>
+                {% if results or testimonials %}
+                <div class="d-grid gap-3">
+                    {% for r in results %}
+                    <div class="amb-card p-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small">{{ r.student_name }} {% if r.is_demo %}<span class="badge text-bg-warning text-dark ms-1">Sample</span>{% endif %}</div>
+                            <div class="small text-muted">{{ r.exam_name }} ({{ r.year }})</div>
+                        </div>
+                        <span class="amb-badge-soft">{{ r.rank_or_score }}</span>
+                    </div>
+                    {% endfor %}
+                    {% for t in testimonials %}
+                    <div class="amb-card p-3 bg-light">
+                        <p class="small fst-italic mb-1">"{{ t.quote }}"</p>
+                        <div class="small fw-semibold text-muted">— {{ t.student_name }}, {{ t.exam_name }} {% if t.is_demo %}(Sample){% endif %}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="amb-card p-3 text-muted small">Only documentary-verified results and consented student testimonials are published.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Admission & Contact CTA -->
+<section class="py-5 bg-white border-top">
+    <div class="container">
+        <div class="amb-card p-4 p-md-5 text-white" style="background: linear-gradient(135deg, #101D3A, #2563EB);">
+            <div class="row align-items-center g-3">
+                <div class="col-lg-8">
+                    <h2 class="h3 text-white mb-2">Ready to Start Your Government Exam Preparation?</h2>
+                    <p class="text-white-50 mb-0">Submit an online admission enquiry for batch guidance, course counselling, or register directly for the student portal.</p>
+                </div>
+                <div class="col-lg-4 text-lg-end">
+                    <a href="{% url 'admissions:admission' %}" class="btn btn-amb-gold btn-lg me-2 mb-2 mb-sm-0">Enquire Now</a>
+                    <a href="{% url 'core:contact' %}" class="btn btn-outline-light btn-lg">Contact Desk</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% endblock %}

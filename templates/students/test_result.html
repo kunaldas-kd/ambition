@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Result: {{ mock_test.title }} | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 mb-1">{{ mock_test.title }} — Evaluated Result</h1>
+            <p class="text-white-50 mb-0">Candidate: {{ attempt.student.full_name }} &bull; Status: {{ attempt.get_status_display }}</p>
+        </div>
+        <a href="{% url 'students:tests_results' %}" class="btn btn-outline-light btn-sm">Back to Tests &amp; Results</a>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Score</div><div class="h4 mb-0">{{ attempt.obtained_marks }} / {{ mock_test.total_marks }}</div></div></div>
+            <div class="col-6 col-md-2"><div class="amb-stat-card green"><div class="small text-muted">Correct</div><div class="h4 mb-0 text-success">{{ attempt.correct_count }}</div></div></div>
+            <div class="col-6 col-md-2"><div class="amb-stat-card gold"><div class="small text-muted">Incorrect</div><div class="h4 mb-0 text-danger">{{ attempt.incorrect_count }}</div></div></div>
+            <div class="col-6 col-md-2"><div class="amb-stat-card navy"><div class="small text-muted">Unanswered</div><div class="h4 mb-0">{{ attempt.unanswered_count }}</div></div></div>
+            <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Accuracy</div><div class="h4 mb-0">{{ attempt.accuracy_percent }}%</div></div></div>
+            <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Time Taken</div><div class="h4 mb-0">{{ attempt.time_taken_seconds }}s</div></div></div>
+        </div>
+
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">Subject-Wise Performance</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Subject</th><th>Total Qs</th><th>Correct</th><th>Incorrect</th><th>Unanswered</th><th>Accuracy</th><th>Marks</th></tr></thead>
+                    <tbody>
+                        {% for s in subject_breakdown %}
+                        <tr>
+                            <td class="fw-semibold">{{ s.subject }}</td>
+                            <td>{{ s.total }}</td>
+                            <td class="text-success">{{ s.correct }}</td>
+                            <td class="text-danger">{{ s.incorrect }}</td>
+                            <td>{{ s.unanswered }}</td>
+                            <td>{{ s.accuracy }}%</td>
+                            <td class="fw-bold">{{ s.marks }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h2 class="h5 mb-3">Question-by-Question Review &amp; Explanations</h2>
+        <div class="d-grid gap-3">
+            {% for row in review_rows %}
+            <div class="amb-card p-4">
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="amb-badge-soft">Q{{ forloop.counter }} &bull; {{ row.question.subject_name }}</span>
+                    {% if row.answer and row.answer.is_correct %}
+                        <span class="badge text-bg-success">+{{ row.answer.marks_awarded }} Correct</span>
+                    {% elif row.answer and row.answer.selected_option %}
+                        <span class="badge text-bg-danger">{{ row.answer.marks_awarded }} Incorrect</span>
+                    {% else %}
+                        <span class="badge text-bg-secondary">0 Unanswered</span>
+                    {% endif %}
+                </div>
+                <p class="fw-semibold mb-2">{{ row.question.question_text }}</p>
+                <div class="small mb-2">
+                    <strong>Your Answer:</strong> {{ row.answer.selected_option|default:"None" }} &bull;
+                    <strong class="text-success">Correct Option:</strong> {{ row.question.correct_option }}
+                </div>
+                {% if row.question.explanation %}
+                <div class="bg-light rounded-3 p-2 small text-muted"><strong>Explanation:</strong> {{ row.question.explanation }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "students/base_student.html" %}
+{% block title %}Mock Tests &amp; Results | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-4">Assigned Mock Tests &amp; Performance History</h1>
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Available Mock Tests</h2>
+            {% for t in tests %}
+            <div class="border rounded-3 p-3 mb-2 d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fw-semibold small">{{ t.title }}</div>
+                    <div class="small text-muted">{{ t.duration_minutes }} mins &bull; {{ t.total_marks }} marks</div>
+                </div>
+                <a href="{% url 'assessments:instructions' t.slug %}" class="btn btn-amb-primary btn-sm">Open</a>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No mock tests assigned yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">My Attempt History</h2>
+            {% for a in attempts %}
+            <div class="border-bottom py-2 d-flex justify-content-between align-items-center small">
+                <div>
+                    <div class="fw-semibold">{{ a.mock_test.title }}</div>
+                    <div class="text-muted">{{ a.started_at|date:"d M Y H:i" }} &bull; {{ a.get_status_display }}</div>
+                </div>
+                {% if a.is_completed %}
+                <a href="{% url 'assessments:result' a.id %}" class="btn btn-outline-primary btn-sm">{{ a.obtained_marks }} Marks</a>
+                {% else %}
+                <a href="{% url 'assessments:take' a.id %}" class="btn btn-warning btn-sm">Resume</a>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No attempts yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

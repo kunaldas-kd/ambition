@@ -1,0 +1,110 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Marketing Campaigns &amp; Consent | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-1">Marketing &amp; Promotional Campaigns</h1>
+<p class="text-muted small mb-3">Strict consent &amp; opt-out enforcement. Runs in clearly labelled Simulation Mode when external WhatsApp/SMS/SMTP credentials are unconfigured.</p>
+<div class="alert alert-primary small mb-4">
+    <i class="fa-solid fa-envelope-circle-check me-1"></i>
+    <strong>AMBITION Sender Email:</strong> <code>{{ active_sender_email }}</code>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="amb-stat-card"><div class="small text-muted">Campaigns</div><div class="h4 mb-0">{{ campaigns|length }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="amb-stat-card green"><div class="small text-muted">Processed / Sent</div><div class="h4 mb-0">{{ analytics.total_sent|default:0 }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="amb-stat-card gold"><div class="small text-muted">Tracked Clicks</div><div class="h4 mb-0">{{ analytics.total_clicks|default:0 }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="amb-stat-card navy"><div class="small text-muted">Opted-Out Contacts</div><div class="h4 mb-0">{{ opted_out_count }}</div></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing_campaign %}Edit Campaign{% else %}Campaign Builder{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_campaign">
+                {% if editing_campaign %}<input type="hidden" name="campaign_id" value="{{ editing_campaign.id }}">{% endif %}
+                {{ form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">{% if editing_campaign %}Update Campaign{% else %}Create Campaign{% endif %}</button>
+                    {% if editing_campaign %}<a href="{% url 'dashboard:marketing' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="amb-card p-3 mb-4">
+            <h2 class="h5 mb-3">Campaigns</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Campaign</th><th>Segment &amp; Channel</th><th>Status</th><th>Results</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for c in campaigns %}
+                        <tr>
+                            <td><a href="?campaign={{ c.id }}" class="fw-semibold">{{ c.name }}</a><br><span class="text-muted">{{ c.get_campaign_type_display }}</span></td>
+                            <td>{{ c.get_audience_segment_display }}<br><span class="badge text-bg-light border">{{ c.get_channel_display }}</span></td>
+                            <td>
+                                <span class="badge text-bg-primary">{{ c.get_status_display }}</span>
+                                {% if c.is_simulation %}<br><span class="badge text-bg-warning text-dark mt-1">Simulation</span>{% endif %}
+                            </td>
+                            <td>{{ c.sent_count }}/{{ c.total_targeted }} sent<br><span class="text-muted">{{ c.failed_count }} failed</span></td>
+                            <td>
+                                <a href="?edit={{ c.id }}&campaign={{ c.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="delete_campaign"><input type="hidden" name="campaign_id" value="{{ c.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-muted text-center">No campaigns created yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if selected_campaign %}
+        <div class="amb-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-0">{{ selected_campaign.name }}</h2>
+                    <div class="small text-muted">Eligible opted-in recipients matching segment: <strong>{{ eligible_preview_count }}</strong></div>
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                    <form method="post">{% csrf_token %}<input type="hidden" name="campaign_id" value="{{ selected_campaign.id }}"><button type="submit" name="action" value="simulate_campaign" class="btn btn-warning btn-sm">Run Simulation</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="campaign_id" value="{{ selected_campaign.id }}"><button type="submit" name="action" value="execute_campaign" class="btn btn-success btn-sm">Execute</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="campaign_id" value="{{ selected_campaign.id }}"><button type="submit" name="action" value="pause" class="btn btn-outline-secondary btn-sm">Pause</button></form>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="campaign_id" value="{{ selected_campaign.id }}"><button type="submit" name="action" value="cancel" class="btn btn-outline-danger btn-sm">Cancel</button></form>
+                </div>
+            </div>
+
+            <div class="bg-light rounded-3 p-3 small mb-3">
+                <strong>Message Preview:</strong>
+                <div class="mt-1" style="white-space:pre-line;">{{ selected_campaign.message_body }}</div>
+                <div class="text-muted mt-2">Tracked CTA URL: <code>/marketing/t/{{ selected_campaign.tracking_slug }}/</code></div>
+            </div>
+
+            <form method="post" class="d-flex gap-2 mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="send_test">
+                <input type="hidden" name="campaign_id" value="{{ selected_campaign.id }}">
+                <input type="text" name="test_recipient" class="form-control form-control-sm" placeholder="Test email or mobile number">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Send Test</button>
+            </form>
+
+            <h3 class="h6 mb-2">Recipient Delivery Log</h3>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Recipient</th><th>Address</th><th>Status</th><th>Detail</th></tr></thead>
+                    <tbody>
+                        {% for r in recipient_logs %}
+                        <tr><td>{{ r.recipient_name }}</td><td>{{ r.recipient_address }}</td><td>{{ r.get_status_display }}</td><td class="text-muted">{{ r.provider_response|truncatechars:60 }}</td></tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-muted text-center">No recipient deliveries logged yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

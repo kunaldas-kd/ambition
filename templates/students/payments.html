@@ -1,0 +1,90 @@
+{% extends "students/base_student.html" %}
+{% block title %}Fee &amp; Payment Receipts | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-3">My Fee, Monthly Schedule &amp; Receipts</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6">
+        <div class="amb-stat-card {% if overdue_count %}gold{% else %}green{% endif %}">
+            <div class="small text-muted">Pending Monthly Arrears</div>
+            <div class="h3 mb-0">INR {{ pending_arrears_total }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Overdue Months</div>
+            <div class="h3 mb-0">{{ overdue_count }}</div>
+        </div>
+    </div>
+</div>
+
+{% if monthly_schedules %}
+<div class="amb-card p-4 mb-4">
+    <h2 class="h5 mb-2">Monthly Fee Schedule &amp; Payment Window</h2>
+    <p class="small text-muted mb-3">Monthly fees open in the last week of each month (e.g., Jan 25) and remain due through the first week of the next month (e.g., Feb 7). Missed or advance payments reflect below.</p>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-0">
+            <thead><tr><th>Month</th><th>Course</th><th>Collection Window</th><th>Fee</th><th>Paid</th><th>Pending</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for m in monthly_schedules %}
+                <tr>
+                    <td class="fw-semibold">{{ m.month_label }}</td>
+                    <td>{{ m.course.title }}</td>
+                    <td class="text-muted">{{ m.window_display }}</td>
+                    <td>INR {{ m.fee_amount }}</td>
+                    <td>INR {{ m.amount_paid }}</td>
+                    <td>INR {{ m.pending_amount }}</td>
+                    <td>
+                        {% if m.status == 'paid' %}
+                            <span class="badge text-bg-success">Paid</span>
+                        {% elif m.is_overdue %}
+                            <span class="badge text-bg-danger">Overdue Arrears</span>
+                        {% elif m.is_window_open %}
+                            <span class="badge text-bg-warning text-dark">Window Open</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">{{ m.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="amb-card p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 mb-0">My Payment Receipts</h2>
+        <span class="small text-muted">Accepted at Institute Desk: <strong>Offline (Cash / Cheque)</strong> &amp; <strong>Online (Google Pay / PhonePe / UPI)</strong></span>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle small mb-0">
+            <thead><tr><th>Receipt #</th><th>Course &amp; Period</th><th>Mode &amp; Method</th><th>Total Fee</th><th>Amount Paid</th><th>Balance</th><th>Date</th><th>Status</th><th>Receipt</th></tr></thead>
+            <tbody>
+                {% for p in payments %}
+                <tr>
+                    <td class="fw-semibold">{{ p.receipt_number }}</td>
+                    <td>
+                        {{ p.course_display }}
+                        {% if p.coverage_label %}<br><span class="badge {% if p.payment_plan == 'admission_fee' %}text-bg-success{% else %}text-bg-primary{% endif %}">{{ p.coverage_label }}</span>{% endif %}
+                    </td>
+                    <td>
+                        <span class="badge {% if p.is_online_method %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{{ p.collection_mode }}</span>
+                        <div class="text-muted">{{ p.get_payment_method_display }}</div>
+                    </td>
+                    <td>INR {{ p.total_fee }}</td>
+                    <td>INR {{ p.amount_paid }}</td>
+                    <td>INR {{ p.pending_balance }}</td>
+                    <td>{{ p.payment_date|date:"d M Y" }}</td>
+                    <td><span class="badge text-bg-info">{{ p.get_status_display }}</span></td>
+                    <td><a href="{% url 'dashboard:payment_receipt' p.id %}" class="btn btn-outline-primary btn-sm">View Receipt</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center text-muted py-3">No fee payment records on file.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

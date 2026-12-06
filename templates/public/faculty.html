@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Faculty | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Academic Faculty</h1>
+        <p class="text-white-50 mb-0">Only verified faculty profiles approved by AMBITION administration are displayed.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            {% for f in faculty_members %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <h2 class="h5 mb-0">{{ f.name }}</h2>
+                        {% if f.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <div class="small text-primary fw-semibold mb-1">{{ f.subject }}</div>
+                    <div class="small text-muted mb-2">{{ f.qualification }}</div>
+                    {% if f.experience_summary %}<div class="small fw-semibold mb-2">{{ f.experience_summary }}</div>{% endif %}
+                    <p class="small text-muted mb-0">{{ f.biography }}</p>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12"><div class="amb-card p-4 text-center text-muted">No verified faculty profiles have been published yet.</div></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

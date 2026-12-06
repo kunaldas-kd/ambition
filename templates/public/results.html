@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Verified Results &amp; Testimonials | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Verified Results &amp; Student Testimonials</h1>
+        <p class="text-white-50 mb-0">Published only after documentary verification and explicit student consent.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <h2 class="h4 mb-3">Exam Selections &amp; Achievements</h2>
+        <div class="row g-3 mb-5">
+            {% for r in results %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="amb-badge-soft">{{ r.exam_name }} ({{ r.year }})</span>
+                        {% if r.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <h3 class="h5 mb-1">{{ r.student_name }}</h3>
+                    <div class="fw-semibold text-primary mb-1">{{ r.rank_or_score }}</div>
+                    {% if r.course %}<div class="small text-muted">Course: {{ r.course.title }}</div>{% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12"><div class="amb-card p-4 text-muted">No verified results are currently published.</div></div>
+            {% endfor %}
+        </div>
+
+        <h2 class="h4 mb-3">Student Feedback</h2>
+        <div class="row g-3">
+            {% for t in testimonials %}
+            <div class="col-md-6">
+                <div class="amb-card p-4 h-100">
+                    <p class="fst-italic mb-2">"{{ t.quote }}"</p>
+                    <div class="small fw-semibold text-muted">— {{ t.student_name }} ({{ t.exam_name }}) {% if t.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}</div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12"><div class="amb-card p-4 text-muted">No approved testimonials published yet.</div></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

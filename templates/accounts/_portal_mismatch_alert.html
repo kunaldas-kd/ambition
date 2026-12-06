@@ -1,0 +1,12 @@
+{% if portal_mismatch_error %}
+<div class="alert alert-danger small" role="alert">
+    <div class="mb-2"><i class="fa-solid fa-lock me-1"></i> {{ portal_mismatch_error }}</div>
+    <form method="post" action="{% url 'accounts:logout' %}" class="mb-0">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button type="submit" class="btn btn-outline-danger btn-sm">
+            <i class="fa-solid fa-right-from-bracket me-1"></i> Log Out Current Account First
+        </button>
+    </form>
+</div>
+{% endif %}

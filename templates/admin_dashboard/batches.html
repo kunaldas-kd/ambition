@@ -1,0 +1,45 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Batches | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Batch Management</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="batches" module_label="Batches" %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Batch{% else %}Create Batch{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Batch</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Batch</th><th>Course</th><th>Timing</th><th>Students</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for b in batches %}
+                        <tr>
+                            <td><strong>{{ b.name }}</strong><br><span class="text-muted">{{ b.code }}</span></td>
+                            <td>{{ b.course.title }}</td>
+                            <td>{{ b.timing_label }}</td>
+                            <td>{{ b.student_count }}</td>
+                            <td>{% if b.is_archived %}<span class="badge text-bg-secondary">Archived</span>{% else %}<span class="badge text-bg-success">Active</span>{% endif %}</td>
+                            <td class="d-flex gap-1">
+                                <a href="?edit={{ b.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle_archive"><input type="hidden" name="batch_id" value="{{ b.id }}"><button type="submit" class="btn btn-outline-secondary btn-sm">{% if b.is_archived %}Restore{% else %}Archive{% endif %}</button></form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-muted text-center">No batches created.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

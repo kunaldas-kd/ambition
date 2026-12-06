@@ -1,0 +1,534 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Fee &amp; Payment Records | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Fee, Monthly Billing &amp; Payment Management</h1>
+        <div class="small text-muted">
+            Institute Defaults &mdash;
+            <strong>Admission Fee:</strong> INR {{ default_admission_fee }} &bull;
+            <strong>Monthly Fee:</strong> INR {{ default_monthly_fee }}
+            <a href="{% url 'dashboard:settings' %}" class="ms-2 text-decoration-none"><i class="fa-solid fa-sliders me-1"></i>Edit in Settings</a>
+        </div>
+    </div>
+    <button class="btn btn-outline-success btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#excelImportCollapse" aria-expanded="false">
+        <i class="fa-solid fa-file-excel me-1"></i> Bulk Excel (.xlsx)
+    </button>
+</div>
+
+<div class="collapse mb-3" id="excelImportCollapse">
+    {% include "admin_dashboard/_excel_import_card.html" with module_key="payments" module_label="Payments" %}
+</div>
+
+<div class="alert alert-info small mb-4">
+    <i class="fa-solid fa-calendar-check me-1"></i>
+    <strong>One Control Form &bull; Online &amp; Offline Desk Collection:</strong>
+    Use the single <strong>Payment Control Form</strong> on the left to collect Monthly/Arrears/1-Year Advance fees, record Admission or Custom receipts, generate Monthly Schedules, or settle Pending Months via <strong>Offline (Cash / Cheque)</strong> or <strong>Online (Google Pay / PhonePe / UPI QR / Bank Transfer)</strong>.
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="amb-stat-card green">
+            <div class="small text-muted">Offline (Cash / Cheque)</div>
+            <div class="h5 mb-0">INR {{ offline_collected_total }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Online (GPay / PhonePe / UPI)</div>
+            <div class="h5 mb-0">INR {{ online_collected_total }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-3">
+        <div class="amb-stat-card">
+            <div class="small text-muted">Collection Window Open</div>
+            <div class="h5 mb-0">{{ window_open_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-6 col-xl-2">
+        <div class="amb-stat-card gold">
+            <div class="small text-muted">Overdue Dues</div>
+            <div class="h5 mb-0 text-danger">{{ overdue_count }}</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Students Pending Months</div>
+            <div class="h5 mb-0">{{ arrears_groups|length }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Single Unified Payment & Fee Control Form -->
+    <div class="col-lg-5 align-self-start">
+        <div class="amb-card p-4 border-primary-subtle">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">
+                    <i class="fa-solid fa-sliders text-primary me-1"></i>
+                    {% if editing %}Edit Receipt ({{ editing.receipt_number }}){% else %}Unified Payment Control Form{% endif %}
+                </h2>
+                {% if editing %}
+                <a href="{% url 'dashboard:payments' %}" class="btn btn-outline-secondary btn-sm">Cancel Edit</a>
+                {% endif %}
+            </div>
+
+            <!-- Operation Switcher inside the single form -->
+            <div class="btn-group btn-group-sm w-100 mb-3 flex-wrap" role="group" aria-label="Payment operation mode">
+                <button type="button" class="btn btn-outline-primary js-mode-btn" data-mode="record_monthly">Monthly / Advance</button>
+                <button type="button" class="btn btn-outline-primary js-mode-btn" data-mode="save_record">{% if editing %}Edit Receipt{% else %}Admission / Custom{% endif %}</button>
+                <button type="button" class="btn btn-outline-primary js-mode-btn" data-mode="generate_dues">Generate Dues</button>
+                <button type="button" class="btn btn-outline-primary js-mode-btn" data-mode="settle_dues">Settle Arrears</button>
+            </div>
+
+            <form method="post" id="unifiedPaymentForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" id="id_payment_action" value="{{ active_action|default:'record_monthly' }}">
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+
+                {% if active_form.non_field_errors %}
+                <div class="alert alert-danger small py-2">{{ active_form.non_field_errors }}</div>
+                {% endif %}
+
+                <!-- Quick Monthly Presets -->
+                <div class="js-mode-section mb-3" data-modes="record_monthly">
+                    <div class="small text-muted mb-1">Quick Duration Presets:</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-outline-primary btn-sm js-months-preset" data-months="1">1 Month</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm js-months-preset" data-months="3">3 Months</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm js-months-preset" data-months="4">4 Months</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm js-months-preset" data-months="6">6 Months</button>
+                        <button type="button" class="btn btn-outline-success btn-sm js-months-preset" data-months="12">1 Year (12 Months)</button>
+                    </div>
+                </div>
+
+                <!-- Shared Student & Course Selectors -->
+                <div class="mb-3">
+                    <label for="{{ active_form.student.id_for_label }}" class="form-label small fw-semibold mb-1">
+                        Student <span class="text-muted fw-normal js-mode-section" data-modes="generate_dues">(Optional &mdash; blank = All Active Enrolled)</span>
+                    </label>
+                    {{ active_form.student }}
+                    {% if active_form.student.errors %}<div class="text-danger small">{{ active_form.student.errors }}</div>{% endif %}
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ active_form.course.id_for_label }}" class="form-label small fw-semibold mb-1">
+                        Course <span class="text-muted fw-normal js-mode-section" data-modes="save_record">(Optional for One-Time Admission Fee)</span>
+                    </label>
+                    {{ active_form.course }}
+                    {% if active_form.course.errors %}<div class="text-danger small">{{ active_form.course.errors }}</div>{% endif %}
+                </div>
+
+                <!-- Mode: save_record (Admission / Custom / Edit) -->
+                <div class="js-mode-section" data-modes="save_record">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="{{ form.payment_plan.id_for_label }}" class="form-label small fw-semibold mb-1">Fee Plan</label>
+                            {{ form.payment_plan }}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ form.status.id_for_label }}" class="form-label small fw-semibold mb-1">Status</label>
+                            {{ form.status }}
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="{{ form.total_fee.id_for_label }}" class="form-label small fw-semibold mb-1">Total Fee (INR)</label>
+                            {{ form.total_fee }}
+                            {% if form.total_fee.errors %}<div class="text-danger small">{{ form.total_fee.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ form.enrolment.id_for_label }}" class="form-label small fw-semibold mb-1">Enrolment (Optional)</label>
+                            {{ form.enrolment }}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="{{ form.coverage_label.id_for_label }}" class="form-label small fw-semibold mb-1">Coverage / Period Label</label>
+                        {{ form.coverage_label }}
+                    </div>
+                </div>
+
+                <!-- Mode: record_monthly -->
+                <div class="js-mode-section" data-modes="record_monthly">
+                    <div class="row g-2 mb-3">
+                        <div class="col-5">
+                            <label for="{{ monthly_form.start_month.id_for_label }}" class="form-label small fw-semibold mb-1">Start Month</label>
+                            {{ monthly_form.start_month }}
+                        </div>
+                        <div class="col-4">
+                            <label for="{{ monthly_form.start_year.id_for_label }}" class="form-label small fw-semibold mb-1">Start Year</label>
+                            {{ monthly_form.start_year }}
+                        </div>
+                        <div class="col-3">
+                            <label for="{{ monthly_form.months_count.id_for_label }}" class="form-label small fw-semibold mb-1">Months</label>
+                            {{ monthly_form.months_count }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mode: generate_dues -->
+                <div class="js-mode-section" data-modes="generate_dues">
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label for="{{ due_form.billing_month.id_for_label }}" class="form-label small fw-semibold mb-1">Billing Month</label>
+                            {{ due_form.billing_month }}
+                        </div>
+                        <div class="col-5">
+                            <label for="{{ due_form.billing_year.id_for_label }}" class="form-label small fw-semibold mb-1">Billing Year</label>
+                            {{ due_form.billing_year }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mode: record_monthly + generate_dues (Monthly Fee & Billing Window) -->
+                <div class="js-mode-section" data-modes="record_monthly generate_dues">
+                    <div class="mb-3">
+                        <label for="{{ monthly_form.monthly_fee.id_for_label }}" class="form-label small fw-semibold mb-1">Monthly Fee (INR)</label>
+                        {% if active_action == 'generate_dues' %}{{ due_form.monthly_fee }}{% else %}{{ monthly_form.monthly_fee }}{% endif %}
+                        <div class="form-text small">Configured in Institute Settings: INR {{ default_monthly_fee }}</div>
+                        {% if monthly_form.monthly_fee.errors %}<div class="text-danger small">{{ monthly_form.monthly_fee.errors }}</div>{% endif %}
+                        {% if due_form.monthly_fee.errors %}<div class="text-danger small">{{ due_form.monthly_fee.errors }}</div>{% endif %}
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="{{ monthly_form.window_start_day.id_for_label }}" class="form-label small fw-semibold mb-1">Window Opens (Last Wk)</label>
+                            {% if active_action == 'generate_dues' %}{{ due_form.window_start_day }}{% else %}{{ monthly_form.window_start_day }}{% endif %}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ monthly_form.next_month_due_day.id_for_label }}" class="form-label small fw-semibold mb-1">Grace Due (Next 1st Wk)</label>
+                            {% if active_action == 'generate_dues' %}{{ due_form.next_month_due_day }}{% else %}{{ monthly_form.next_month_due_day }}{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Total Payable Summary Box (Calculated by Months / Fee) -->
+                <div class="alert alert-primary d-flex justify-content-between align-items-center py-2 px-3 mb-3" id="payableSummaryBox">
+                    <div>
+                        <div class="small fw-semibold">Total Payable Amount</div>
+                        <div class="small text-muted" id="id_calculated_breakdown">Select months &amp; monthly fee to calculate</div>
+                    </div>
+                    <div class="h5 mb-0 fw-bold text-primary" id="id_calculated_total">INR 0.00</div>
+                </div>
+
+                <!-- Mode: record_monthly + save_record + settle_dues (Payment Collection Details) -->
+                <div class="js-mode-section" data-modes="record_monthly save_record settle_dues">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="{{ form.amount_paid.id_for_label }}" class="form-label small fw-semibold mb-1">Amount Paid Now (INR)</label>
+                            {% if active_action == 'save_record' %}{{ form.amount_paid }}{% else %}{{ monthly_form.amount_paid }}{% endif %}
+                            {% if form.amount_paid.errors %}<div class="text-danger small">{{ form.amount_paid.errors }}</div>{% endif %}
+                            {% if monthly_form.amount_paid.errors %}<div class="text-danger small">{{ monthly_form.amount_paid.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-6 js-mode-section" data-modes="record_monthly save_record">
+                            <label for="{{ form.payment_date.id_for_label }}" class="form-label small fw-semibold mb-1">Payment Date</label>
+                            {% if active_action == 'save_record' %}{{ form.payment_date }}{% else %}{{ monthly_form.payment_date }}{% endif %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="{{ form.payment_method.id_for_label }}" class="form-label small fw-semibold mb-1">Payment Mode &amp; Method</label>
+                        {% if active_action == 'save_record' %}{{ form.payment_method }}{% else %}{{ monthly_form.payment_method }}{% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label for="{{ form.payment_reference.id_for_label }}" class="form-label small fw-semibold mb-1">GPay / PhonePe / UPI Reference</label>
+                        {% if active_action == 'save_record' %}{{ form.payment_reference }}{% else %}{{ monthly_form.payment_reference }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="js-mode-section mb-3" data-modes="record_monthly save_record">
+                    <label for="{{ form.notes.id_for_label }}" class="form-label small fw-semibold mb-1">Notes (Optional)</label>
+                    {% if active_action == 'save_record' %}{{ form.notes }}{% else %}{{ monthly_form.notes }}{% endif %}
+                </div>
+
+                <button type="submit" id="unifiedSubmitBtn" class="btn btn-amb-primary w-100">Collect &amp; Allocate Across Months</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Pending Arrears + Filter & Receipts + Monthly Ledger -->
+    <div class="col-lg-7 d-grid gap-4 align-content-start">
+        {% if arrears_groups %}
+        <div class="amb-card p-3 border-warning">
+            <h2 class="h5 mb-3"><i class="fa-solid fa-clock-rotate-left text-warning me-1"></i> Pending / Missed Months &amp; Arrears</h2>
+            <div class="d-grid gap-2">
+                {% for grp in arrears_groups %}
+                <div class="border rounded-3 p-2 bg-light small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>{{ grp.student.full_name }}</strong> ({{ grp.student.student_code }}) &bull; {{ grp.course.title }}<br>
+                        <span class="text-muted">Unpaid Months: {{ grp.months|join:", " }}</span>
+                        {% if grp.overdue_months %}
+                        <span class="badge text-bg-danger ms-1">{{ grp.overdue_months }} Overdue</span>
+                        {% endif %}
+                        <strong class="text-primary ms-2">Pending: INR {{ grp.pending_total }}</strong>
+                    </div>
+                    <button type="button"
+                            class="btn btn-success btn-sm js-load-settle"
+                            data-student="{{ grp.student.id }}"
+                            data-course="{{ grp.course.id }}"
+                            data-amount="{{ grp.pending_total }}">
+                        <i class="fa-solid fa-arrow-left me-1"></i> Load &amp; Settle in Form
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Filter Bar -->
+        <form method="get" class="amb-card p-3 row g-2">
+            <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search receipt #, student, period, ref..."></div>
+            <div class="col-md-3">
+                <select name="mode" class="form-select form-select-sm">
+                    <option value="">All Modes (Online &amp; Offline)</option>
+                    <option value="online" {% if selected_mode == 'online' %}selected{% endif %}>Online (GPay / PhonePe / UPI)</option>
+                    <option value="offline" {% if selected_mode == 'offline' %}selected{% endif %}>Offline (Cash / Cheque)</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    {% for val, label in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-1">
+                <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'dashboard:payments' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+
+        <!-- Payment Receipts Table -->
+        <div class="amb-card p-3">
+            <h2 class="h5 mb-3">Payment Receipts</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Receipt #</th><th>Student</th><th>Course &amp; Coverage</th><th>Mode &amp; Method</th><th>Paid / Total</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for p in payments %}
+                        <tr>
+                            <td class="fw-semibold">{{ p.receipt_number }}<br><span class="text-muted">{{ p.payment_date|date:"d M Y" }}</span></td>
+                            <td>{{ p.student.full_name }}</td>
+                            <td>
+                                {{ p.course_display }}
+                                {% if p.coverage_label %}<br><span class="badge {% if p.payment_plan == 'admission_fee' %}text-bg-success{% else %}text-bg-primary{% endif %}">{{ p.coverage_label }}</span>{% endif %}
+                            </td>
+                            <td>
+                                <span class="badge {% if p.is_online_method %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{{ p.collection_mode }}</span>
+                                <div class="text-muted mt-1">{{ p.get_payment_method_display }}</div>
+                                {% if p.payment_reference %}<div class="text-muted">Ref: {{ p.payment_reference }}</div>{% endif %}
+                            </td>
+                            <td>INR {{ p.amount_paid }} / {{ p.total_fee }}</td>
+                            <td>INR {{ p.pending_balance }}</td>
+                            <td><span class="badge text-bg-light border">{{ p.get_status_display }}</span></td>
+                            <td class="d-flex gap-1">
+                                <a href="?edit={{ p.id }}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                                <a href="{% url 'dashboard:payment_receipt' p.id %}" class="btn btn-outline-primary btn-sm">Receipt</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" class="text-muted text-center py-3">No payment records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+
+        <!-- Monthly Schedule Ledger -->
+        <div class="amb-card p-3">
+            <h2 class="h5 mb-3">Monthly Fee Window &amp; Ledger</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Student</th><th>Course</th><th>Month</th><th>Payment Window</th><th>Paid / Fee</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for m in monthly_schedules %}
+                        <tr>
+                            <td>{{ m.student.full_name }}</td>
+                            <td>{{ m.course.title }}</td>
+                            <td class="fw-semibold">{{ m.month_label }}</td>
+                            <td class="text-muted">{{ m.window_display }}</td>
+                            <td>INR {{ m.amount_paid }} / {{ m.fee_amount }}</td>
+                            <td>
+                                {% if m.status == 'paid' %}
+                                    <span class="badge text-bg-success">Paid</span>
+                                {% elif m.is_overdue %}
+                                    <span class="badge text-bg-danger">Overdue Arrears</span>
+                                {% elif m.is_window_open %}
+                                    <span class="badge text-bg-warning text-dark">Window Open</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">{{ m.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-muted text-center py-3">No monthly fee schedules created yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("unifiedPaymentForm");
+    if (!form) return;
+
+    const actionInput = document.getElementById("id_payment_action");
+    const submitBtn = document.getElementById("unifiedSubmitBtn");
+    const modeBtns = document.querySelectorAll(".js-mode-btn");
+    const sections = document.querySelectorAll(".js-mode-section");
+    const studentSelect = form.querySelector('[name="student"]');
+    const courseSelect = form.querySelector('[name="course"]');
+    const planSelect = form.querySelector('[name="payment_plan"]');
+    const totalFeeInput = form.querySelector('[name="total_fee"]');
+    const amountPaidInput = form.querySelector('[name="amount_paid"]');
+    const monthsInput = document.getElementById("id_months_count");
+    const startMonthInput = document.getElementById("id_start_month");
+    const startYearInput = document.getElementById("id_start_year");
+    const monthlyFeeInput = document.getElementById("id_monthly_fee");
+    const calcTotalEl = document.getElementById("id_calculated_total");
+    const calcBreakdownEl = document.getElementById("id_calculated_breakdown");
+    const defaultAdmissionFee = "{{ default_admission_fee|default:'0.00' }}";
+    const defaultMonthlyFee = "{{ default_monthly_fee|default:'0.00' }}";
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let amountManuallyEdited = false;
+
+    const submitLabels = {
+        record_monthly: "Collect & Allocate Across Months",
+        save_record: "{% if editing %}Update Payment Receipt{% else %}Save Payment Receipt{% endif %}",
+        generate_dues: "Generate Monthly Fee Schedule",
+        settle_dues: "Settle Pending Months Together"
+    };
+
+    function formatMonthRange(startM, startY, count) {
+        if (!startM || !startY || count < 1) return `${count} Month(s)`;
+        const sIdx = (startM - 1) % 12;
+        const totalMonths = (startY * 12) + (startM - 1) + (count - 1);
+        const endY = Math.floor(totalMonths / 12);
+        const endMIdx = totalMonths % 12;
+        if (count === 1) return `${monthNames[sIdx]} ${startY}`;
+        return `${monthNames[sIdx]} ${startY} - ${monthNames[endMIdx]} ${endY} (${count} Months)`;
+    }
+
+    function updatePayableSummary() {
+        if (!calcTotalEl || !calcBreakdownEl) return;
+        const mode = actionInput.value;
+
+        if (mode === "record_monthly") {
+            const months = Math.max(parseInt(monthsInput?.value || "1", 10) || 0, 0);
+            const rawFee = monthlyFeeInput?.value || defaultMonthlyFee || "0";
+            const perMonth = Math.max(parseFloat(rawFee) || 0, 0);
+            const total = months * perMonth;
+            const rangeText = formatMonthRange(
+                parseInt(startMonthInput?.value || "1", 10),
+                parseInt(startYearInput?.value || "2026", 10),
+                months
+            );
+            calcTotalEl.textContent = `INR ${total.toFixed(2)}`;
+            calcBreakdownEl.textContent = `${rangeText} × INR ${perMonth.toFixed(2)}/month`;
+            if (amountPaidInput) {
+                amountPaidInput.placeholder = total > 0 ? total.toFixed(2) : "Amount paid now";
+                if (!amountManuallyEdited && total > 0) {
+                    amountPaidInput.value = total.toFixed(2);
+                }
+            }
+        } else if (mode === "generate_dues") {
+            const rawFee = monthlyFeeInput?.value || defaultMonthlyFee || "0";
+            const perMonth = Math.max(parseFloat(rawFee) || 0, 0);
+            calcTotalEl.textContent = `INR ${perMonth.toFixed(2)}`;
+            calcBreakdownEl.textContent = `Monthly due per student (1 Month × INR ${perMonth.toFixed(2)})`;
+        } else if (mode === "save_record") {
+            const total = Math.max(parseFloat(totalFeeInput?.value || "0") || 0, 0);
+            const paid = Math.max(parseFloat(amountPaidInput?.value || "0") || 0, 0);
+            const bal = Math.max(total - paid, 0);
+            calcTotalEl.textContent = `INR ${total.toFixed(2)}`;
+            calcBreakdownEl.textContent = `Paid: INR ${paid.toFixed(2)} • Pending Balance: INR ${bal.toFixed(2)}`;
+        } else if (mode === "settle_dues") {
+            const amt = Math.max(parseFloat(amountPaidInput?.value || "0") || 0, 0);
+            calcTotalEl.textContent = `INR ${amt.toFixed(2)}`;
+            calcBreakdownEl.textContent = amt > 0
+                ? "Combined pending arrears settlement total"
+                : "Select a pending row or enter arrears amount";
+        }
+    }
+
+    function syncAdmissionPrefill() {
+        if (!planSelect || actionInput.value !== "save_record") return;
+        const isAdm = planSelect.value === "admission_fee";
+        if (courseSelect) courseSelect.required = !isAdm;
+        if (isAdm && parseFloat(defaultAdmissionFee) > 0) {
+            if (totalFeeInput && !totalFeeInput.value) totalFeeInput.value = defaultAdmissionFee;
+            if (amountPaidInput && !amountPaidInput.value) amountPaidInput.value = defaultAdmissionFee;
+        }
+        updatePayableSummary();
+    }
+
+    function setMode(mode) {
+        actionInput.value = mode;
+        modeBtns.forEach((btn) => {
+            const active = btn.dataset.mode === mode;
+            btn.classList.toggle("active", active);
+            btn.classList.toggle("btn-primary", active);
+            btn.classList.toggle("btn-outline-primary", !active);
+        });
+
+        sections.forEach((sec) => {
+            const allowed = (sec.dataset.modes || "").split(" ").includes(mode);
+            sec.classList.toggle("d-none", !allowed);
+            sec.querySelectorAll("input, select, textarea").forEach((el) => {
+                el.disabled = !allowed;
+            });
+        });
+
+        if (studentSelect) studentSelect.required = (mode !== "generate_dues");
+        if (courseSelect) courseSelect.required = (mode === "record_monthly" || mode === "generate_dues" || mode === "settle_dues");
+        if (amountPaidInput) amountPaidInput.required = (mode === "save_record");
+        if (submitBtn && submitLabels[mode]) submitBtn.textContent = submitLabels[mode];
+        if (mode === "save_record") syncAdmissionPrefill();
+        updatePayableSummary();
+    }
+
+    modeBtns.forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.mode)));
+    if (planSelect) planSelect.addEventListener("change", syncAdmissionPrefill);
+    if (monthsInput) monthsInput.addEventListener("input", updatePayableSummary);
+    if (monthlyFeeInput) monthlyFeeInput.addEventListener("input", updatePayableSummary);
+    if (startMonthInput) startMonthInput.addEventListener("change", updatePayableSummary);
+    if (startYearInput) startYearInput.addEventListener("input", updatePayableSummary);
+    if (totalFeeInput) totalFeeInput.addEventListener("input", updatePayableSummary);
+    if (amountPaidInput) {
+        amountPaidInput.addEventListener("input", () => {
+            amountManuallyEdited = true;
+            updatePayableSummary();
+        });
+    }
+
+    document.querySelectorAll(".js-months-preset").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            amountManuallyEdited = false;
+            setMode("record_monthly");
+            if (monthsInput) {
+                monthsInput.value = btn.dataset.months;
+                updatePayableSummary();
+                monthsInput.focus();
+            }
+        });
+    });
+
+    document.querySelectorAll(".js-load-settle").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            amountManuallyEdited = false;
+            setMode("settle_dues");
+            if (studentSelect) studentSelect.value = btn.dataset.student || "";
+            if (courseSelect) courseSelect.value = btn.dataset.course || "";
+            if (amountPaidInput) amountPaidInput.value = btn.dataset.amount || "";
+            updatePayableSummary();
+            form.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    });
+
+    setMode(actionInput.value || "record_monthly");
+});
+</script>
+{% endblock %}

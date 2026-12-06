@@ -1,0 +1,41 @@
+{% extends "students/base_student.html" %}
+{% block title %}Profile Settings | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-4">Student Profile</h1>
+<div class="amb-card p-4" style="max-width:720px;">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Student Code</label>
+                <input type="text" class="form-control" value="{{ student.student_code }}" disabled>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">Email Address</label>
+                <input type="text" class="form-control" value="{{ user.email }}" disabled>
+            </div>
+            <div class="col-md-6">
+                <label for="st-name" class="form-label small fw-semibold">Full Name *</label>
+                <input id="st-name" type="text" name="full_name" value="{{ student.full_name }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label for="st-mob" class="form-label small fw-semibold">Mobile Number *</label>
+                <input id="st-mob" type="text" name="mobile" value="{{ student.mobile }}" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+                <label for="st-edu" class="form-label small fw-semibold">Educational Qualification</label>
+                <input id="st-edu" type="text" name="education_info" value="{{ student.education_info }}" class="form-control">
+            </div>
+            <div class="col-md-6">
+                <label for="st-photo" class="form-label small fw-semibold">Profile Photo (Optional)</label>
+                <input id="st-photo" type="file" name="profile_photo" class="form-control" accept="image/*">
+            </div>
+            <div class="col-12">
+                <label for="st-addr" class="form-label small fw-semibold">Address (Only if required for study material dispatch)</label>
+                <textarea id="st-addr" name="address" class="form-control" rows="2">{{ student.address }}</textarea>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-amb-primary mt-3">Save Profile</button>
+    </form>
+</div>
+{% endblock %}

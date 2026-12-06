@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Communication Preferences | AMBITION{% endblock %}
+{% block content %}
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                <div class="amb-card p-4 p-md-5">
+                    <h1 class="h4 mb-2">Promotional Communication Preferences</h1>
+                    <p class="small text-muted mb-4">Manage promotional marketing preferences for <strong>{{ consent.contact_name }}</strong>.</p>
+                    <form method="post" class="mb-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="allow_email" id="allow_email" {% if consent.allow_email and not consent.opted_out %}checked{% endif %}>
+                            <label class="form-check-label small" for="allow_email">Allow promotional Email updates ({{ consent.email|default:"No email" }})</label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="allow_whatsapp" id="allow_whatsapp" {% if consent.allow_whatsapp and not consent.opted_out %}checked{% endif %}>
+                            <label class="form-check-label small" for="allow_whatsapp">Allow promotional WhatsApp messages ({{ consent.mobile_number|default:"No mobile" }})</label>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="allow_sms" id="allow_sms" {% if consent.allow_sms and not consent.opted_out %}checked{% endif %}>
+                            <label class="form-check-label small" for="allow_sms">Allow promotional SMS messages</label>
+                        </div>
+                        <button type="submit" class="btn btn-amb-primary btn-sm">Save Channel Preferences</button>
+                    </form>
+                    <hr>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="opt_out">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Unsubscribe from All Promotional Campaigns</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

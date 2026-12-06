@@ -1,0 +1,64 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Class Timetable | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Class Timetable Management</h1>
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Class Session{% else %}Schedule Class Session{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm w-100">Save Session</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <form method="get" class="amb-card p-3 mb-3 row g-2">
+            <div class="col-md-5">
+                <select name="batch" class="form-select form-select-sm">
+                    <option value="">All Batches</option>
+                    {% for b in batches %}<option value="{{ b.id }}" {% if selected_batch == b.id|stringformat:'s' %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4"><input type="date" name="date" value="{{ selected_date }}" class="form-control form-control-sm"></div>
+            <div class="col-md-3"><button type="submit" class="btn btn-amb-primary btn-sm w-100">Filter</button></div>
+        </form>
+
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Date &amp; Time</th><th>Batch &amp; Subject</th><th>Topic &amp; Location</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for s in page_obj %}
+                        <tr>
+                            <td><strong>{{ s.session_date|date:"d M Y" }}</strong><br><span class="text-muted">{{ s.time_range_display }}</span></td>
+                            <td>{{ s.batch.name }}<br><span class="text-primary">{{ s.subject_display }}</span></td>
+                            <td>{{ s.topic }}<br><span class="text-muted">{{ s.location_or_meeting }}</span></td>
+                            <td>
+                                <form method="post" class="d-flex gap-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="session_id" value="{{ s.id }}">
+                                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                                        {% for val, label in status_choices %}<option value="{{ val }}" {% if s.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                    </select>
+                                </form>
+                            </td>
+                            <td class="d-flex gap-1">
+                                <a href="?edit={{ s.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="session_id" value="{{ s.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">No sessions scheduled.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}

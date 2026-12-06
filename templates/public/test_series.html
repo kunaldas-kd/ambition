@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Test Series | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Online Mock Test Series</h1>
+        <p class="text-white-50 mb-0">Timed practice examinations with server-side evaluation, negative marking, and subject-wise accuracy reports.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            {% for test in tests %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card p-4 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="amb-badge-soft">{{ test.category.name|default:"General Exam" }}</span>
+                        {% if test.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <h2 class="h5 mb-2">{{ test.title }}</h2>
+                    <p class="small text-muted flex-grow-1">{{ test.instructions|truncatewords:24 }}</p>
+                    <div class="small text-muted mb-3">
+                        <span><i class="fa-regular fa-clock me-1"></i>{{ test.duration_minutes }} mins</span> &bull;
+                        <span>Total Marks: {{ test.total_marks }}</span>
+                        {% if test.negative_marking_enabled %}&bull; <span class="text-danger">-{{ test.default_negative_marks }} negative</span>{% endif %}
+                    </div>
+                    {% if user.is_authenticated and user.is_student_user %}
+                    <a href="{% url 'assessments:instructions' test.slug %}" class="btn btn-amb-primary btn-sm">Open Test Instructions</a>
+                    {% else %}
+                    <a href="{% url 'accounts:login' %}?next={% url 'assessments:instructions' test.slug %}" class="btn btn-outline-primary btn-sm">Sign In as Student to Attempt</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12"><div class="amb-card p-4 text-center text-muted">No published mock tests are available right now.</div></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

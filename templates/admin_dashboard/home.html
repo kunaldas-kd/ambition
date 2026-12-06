@@ -1,0 +1,183 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Admin Dashboard | AMBITION{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Institute Admin Dashboard</h1>
+        <p class="text-muted small mb-0">Unified management console for AMBITION Government Job Academy.</p>
+    </div>
+    <form method="get" class="d-flex gap-2" style="min-width:260px;">
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Quick search students, courses, enquiries...">
+        <button type="submit" class="btn btn-amb-primary btn-sm">Search</button>
+    </form>
+</div>
+
+{% if is_ops and not site_settings.has_logo or is_ops and not site_settings.contact_phone or is_ops and not site_settings.contact_email %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 shadow-sm" role="alert">
+    <div>
+        <strong><i class="fa-solid fa-triangle-exclamation me-1"></i> First Step — Complete AMBITION Profile:</strong>
+        Upload AMBITION's official logo and complete phone, email, and address details before publishing courses.
+    </div>
+    <a href="{% url 'dashboard:setup' %}" class="btn btn-amb-navy btn-sm">Upload Details &amp; Logo</a>
+</div>
+{% endif %}
+
+{% if q %}
+<div class="amb-card p-3 mb-4 border-primary">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Quick Search Results for "{{ q }}"</h2>
+        <a href="{% url 'dashboard:home' %}" class="small">Clear</a>
+    </div>
+    <div class="row g-3 small">
+        <div class="col-md-4">
+            <strong>Courses ({{ search_results.courses|length }})</strong>
+            <ul class="list-unstyled mt-1 mb-0">
+                {% for c in search_results.courses %}
+                <li><a href="{% url 'dashboard:courses' %}?edit={{ c.id }}">{{ c.title }}</a></li>
+                {% empty %}<li class="text-muted">No matching courses</li>{% endfor %}
+            </ul>
+        </div>
+        {% if is_ops %}
+        <div class="col-md-4">
+            <strong>Students ({{ search_results.students|length }})</strong>
+            <ul class="list-unstyled mt-1 mb-0">
+                {% for s in search_results.students %}
+                <li><a href="{% url 'dashboard:students' %}?q={{ s.student_code }}">{{ s.full_name }} ({{ s.student_code }})</a></li>
+                {% empty %}<li class="text-muted">No matching students</li>{% endfor %}
+            </ul>
+        </div>
+        <div class="col-md-4">
+            <strong>Enquiries ({{ search_results.enquiries|length }})</strong>
+            <ul class="list-unstyled mt-1 mb-0">
+                {% for e in search_results.enquiries %}
+                <li><a href="{% url 'dashboard:enquiries' %}?q={{ e.mobile_number }}">{{ e.student_name }} ({{ e.get_status_display }})</a></li>
+                {% empty %}<li class="text-muted">No matching enquiries</li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Quick Actions -->
+<div class="amb-card p-3 mb-4 d-flex flex-wrap gap-2 align-items-center">
+    <span class="small fw-semibold text-muted me-1">Quick Actions:</span>
+    {% if is_ops %}<a href="{% url 'dashboard:students' %}" class="btn btn-outline-primary btn-sm">+ Add Student</a>{% endif %}
+    {% if user.is_admin_staff or user.is_content_manager %}<a href="{% url 'dashboard:courses' %}" class="btn btn-outline-primary btn-sm">+ Create Course</a>{% endif %}
+    {% if user.is_admin_staff or user.is_content_manager %}<a href="{% url 'dashboard:syllabus' %}" class="btn btn-outline-primary btn-sm">Manage Syllabus</a>{% endif %}
+    {% if is_ops %}<a href="{% url 'dashboard:timetable' %}" class="btn btn-outline-primary btn-sm">+ Schedule Class</a>{% endif %}
+    {% if is_ops %}<a href="{% url 'dashboard:reminders' %}" class="btn btn-amb-gold btn-sm">Class Reminders</a>{% endif %}
+    {% if user.is_admin_staff or user.is_marketing_manager %}<a href="{% url 'dashboard:marketing' %}" class="btn btn-outline-secondary btn-sm">Marketing Campaigns</a>{% endif %}
+    {% if is_ops %}<a href="{% url 'dashboard:payments' %}" class="btn btn-outline-success btn-sm">Record Payment</a>{% endif %}
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3"><div class="amb-stat-card"><div class="small text-muted">Active Students</div><div class="h3 mb-0">{{ total_students }}</div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card gold"><div class="small text-muted">Published Courses</div><div class="h3 mb-0">{{ active_courses }}</div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card navy"><div class="small text-muted">New / Total Enquiries</div><div class="h3 mb-0">{{ new_enquiries }} <span class="fs-6 text-muted fw-normal">/ {{ total_enquiries }}</span></div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card green"><div class="small text-muted">Published Syllabi</div><div class="h3 mb-0">{{ published_syllabi }}</div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card navy"><div class="small text-muted">Active Batches</div><div class="h3 mb-0">{{ active_batches }}</div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card"><div class="small text-muted">Upcoming Classes</div><div class="h3 mb-0">{{ upcoming_classes_count }}</div></div></div>
+    <div class="col-6 col-xl-3"><div class="amb-stat-card gold"><div class="small text-muted">Active Exam Notices</div><div class="h3 mb-0">{{ active_notices }}</div></div></div>
+    <div class="col-6 col-xl-3">
+        <div class="amb-stat-card green">
+            {% if is_ops %}
+            <div class="small text-muted">Fee Collected</div>
+            <div class="h4 mb-0">INR {{ total_collected|default:"0.00" }}</div>
+            {% else %}
+            <div class="small text-muted">Marketing Campaigns</div>
+            <div class="h3 mb-0">{{ campaigns_count }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4 h-100">
+            <h2 class="h5 mb-3">Enquiry Funnel Overview</h2>
+            <canvas id="homeEnquiryChart" height="210"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Recent Enquiries</h2>
+                {% if is_ops %}<a href="{% url 'dashboard:enquiries' %}" class="small">Manage All &rarr;</a>{% endif %}
+            </div>
+            {% for e in recent_enquiries %}
+            <div class="border-bottom py-2 d-flex justify-content-between align-items-center small">
+                <div><strong>{{ e.student_name }}</strong> ({{ e.mobile_number }})<br><span class="text-muted">{{ e.interested_exam }} &bull; {{ e.course_display }}</span></div>
+                <span class="badge text-bg-light border">{{ e.get_status_display }}</span>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No enquiries recorded yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Upcoming Scheduled Classes</h2>
+                {% if is_ops %}<a href="{% url 'dashboard:timetable' %}" class="small">Timetable &rarr;</a>{% endif %}
+            </div>
+            {% for cls in upcoming_classes %}
+            <div class="border-bottom py-2 d-flex justify-content-between align-items-center small">
+                <div><strong>{{ cls.batch.name }}</strong>: {{ cls.subject.name }}<br><span class="text-muted">{{ cls.topic }}</span></div>
+                <span class="badge text-bg-primary">{{ cls.session_date|date:"d M" }} {{ cls.start_time|time:"H:i" }}</span>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No upcoming class sessions scheduled.</p>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Recent Admin Audit Activity</h2>
+                <a href="{% url 'dashboard:reports' %}" class="small">Reports &rarr;</a>
+            </div>
+            {% for log in recent_logs %}
+            <div class="border-bottom py-2 small">
+                <div class="d-flex justify-content-between">
+                    <code>{{ log.action }}</code>
+                    <span class="text-muted">{{ log.created_at|date:"d M H:i" }}</span>
+                </div>
+                <div class="text-muted">{{ log.summary|truncatechars:85 }}</div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No recent audit events recorded.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ home_chart_data|json_script:"amb-home-chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const payload = JSON.parse(document.getElementById("amb-home-chart-data").textContent);
+    const canvas = document.getElementById("homeEnquiryChart");
+    if (window.Chart && canvas) {
+        new Chart(canvas, {
+            type: "bar",
+            data: {
+                labels: payload.labels.length ? payload.labels : ["No Enquiries"],
+                datasets: [{
+                    label: "Enquiries",
+                    data: payload.counts.length ? payload.counts : [0],
+                    backgroundColor: "#2563EB"
+                }]
+            },
+            options: { plugins: { legend: { display: false } } }
+        });
+    }
+});
+</script>
+{% endblock %}

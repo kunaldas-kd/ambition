@@ -1,0 +1,43 @@
+{% extends "students/base_student.html" %}
+{% block title %}Batch Timetable | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-4">My Batch Timetable</h1>
+<div class="amb-card p-4 mb-4">
+    <h2 class="h5 mb-3">Upcoming Scheduled Sessions</h2>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle small mb-0">
+            <thead><tr><th>Date</th><th>Time (IST)</th><th>Batch &amp; Subject</th><th>Topic</th><th>Mode &amp; Location</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for s in upcoming %}
+                <tr>
+                    <td>{{ s.session_date|date:"d M Y (D)" }}</td>
+                    <td>{{ s.time_range_display }}</td>
+                    <td><strong>{{ s.subject_display }}</strong><br><span class="text-muted">{{ s.batch.name }}</span></td>
+                    <td>{{ s.topic }}</td>
+                    <td>{{ s.get_mode_display }}<br><span class="text-muted">{{ s.location_or_meeting }}</span></td>
+                    <td><span class="badge text-bg-primary">{{ s.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-muted text-center py-3">No upcoming classes scheduled.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="amb-card p-4">
+    <h2 class="h5 mb-3">Recent Past Sessions</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-0">
+            <thead><tr><th>Date</th><th>Subject</th><th>Topic</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for s in past %}
+                <tr><td>{{ s.session_date|date:"d M Y" }}</td><td>{{ s.subject_display }}</td><td>{{ s.topic }}</td><td>{{ s.get_status_display }}</td></tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-muted text-center">No past sessions recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

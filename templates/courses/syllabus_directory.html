@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Digital Course Syllabi | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <span class="badge text-bg-warning text-dark mb-2">Official Syllabus PDFs</span>
+        <h1 class="h2 mb-2">Course-Wise Syllabus PDF Directory</h1>
+        <p class="text-white-50 mb-0">View and download the latest official course syllabus PDFs anytime.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            {% for course in courses %}
+            <div class="col-md-6">
+                <div class="amb-card p-4 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <span class="amb-badge-soft">{{ course.category.name }}</span>
+                        {% with latest=course.latest_published_syllabus %}
+                            {% if latest and latest.syllabus_pdf %}
+                            <span class="badge text-bg-success">{{ latest.version_label }} PDF Available</span>
+                            {% else %}
+                            <span class="badge text-bg-secondary">PDF Pending</span>
+                            {% endif %}
+                        {% endwith %}
+                    </div>
+                    <h2 class="h5 mb-2">{{ course.title }}</h2>
+                    <p class="small text-muted mb-3">
+                        Duration: {{ course.duration }} &bull; Mode: {{ course.get_learning_mode_display }}
+                    </p>
+                    <div class="mt-auto d-flex flex-wrap gap-2">
+                        <a href="{% url 'courses:detail' course.slug %}#digital-syllabus" class="btn btn-amb-primary btn-sm">View Syllabus PDF</a>
+                        {% with latest=course.latest_published_syllabus %}
+                            {% if latest and latest.syllabus_pdf %}
+                            <a href="{% url 'courses:syllabus_pdf_download' latest.id %}" class="btn btn-outline-secondary btn-sm">
+                                <i class="fa-solid fa-file-pdf me-1"></i>Download PDF
+                            </a>
+                            {% endif %}
+                        {% endwith %}
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12"><div class="amb-card p-4 text-center text-muted">No published courses available.</div></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

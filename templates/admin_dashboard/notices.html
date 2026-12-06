@@ -1,0 +1,73 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Exam Updates &amp; Current Affairs | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Exam Updates &amp; Current Affairs</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="notices" module_label="Exam Notices" %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing_notice %}Edit Exam Notice{% else %}Publish Exam Notice{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_notice">
+                {% if editing_notice %}<input type="hidden" name="notice_id" value="{{ editing_notice.id }}">{% endif %}
+                {{ notice_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">{% if editing_notice %}Update Exam Notice{% else %}Save Exam Notice{% endif %}</button>
+                    {% if editing_notice %}<a href="{% url 'dashboard:notices' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="amb-card p-3 mb-4">
+            <h2 class="h5 mb-3">Existing Exam Notices</h2>
+            {% for n in notices %}
+            <div class="border-bottom py-2 d-flex justify-content-between align-items-center gap-2 small">
+                <div>
+                    <strong>{{ n.title }}</strong> ({{ n.exam_name }})<br>
+                    <span class="text-muted">{{ n.issuing_authority }} &bull; {{ n.get_status_display }} &bull; {% if n.is_published %}Published{% else %}Draft{% endif %}</span>
+                </div>
+                <div class="d-flex gap-1">
+                    <a href="?edit_notice={{ n.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_notice"><input type="hidden" name="notice_id" value="{{ n.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Delete</button></form>
+                </div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No notices yet.</p>
+            {% endfor %}
+        </div>
+
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing_ca %}Edit Current Affairs Digest{% else %}Publish Current Affairs Digest{% endif %}</h2>
+            <form method="post" enctype="multipart/form-data" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_ca">
+                {% if editing_ca %}<input type="hidden" name="ca_id" value="{{ editing_ca.id }}">{% endif %}
+                {{ ca_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-navy btn-sm">{% if editing_ca %}Update Article{% else %}Publish Article{% endif %}</button>
+                    {% if editing_ca %}<a href="{% url 'dashboard:notices' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+            {% if articles %}
+            <div class="border-top pt-3">
+                <h3 class="h6 mb-2">Published Current Affairs Articles</h3>
+                {% for a in articles %}
+                <div class="border-bottom py-2 d-flex justify-content-between align-items-center gap-2 small">
+                    <div>
+                        <strong>{{ a.title }}</strong> ({{ a.get_update_type_display }})<br>
+                        <span class="text-muted">{{ a.published_date|date:"d M Y" }} &bull; {% if a.is_published %}Published{% else %}Draft{% endif %}</span>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <a href="?edit_ca={{ a.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_ca"><input type="hidden" name="ca_id" value="{{ a.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

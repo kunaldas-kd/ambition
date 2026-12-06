@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ article.title }} | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <span class="badge text-bg-warning text-dark mb-2">{{ article.get_update_type_display }} &bull; {{ article.subject_category }}</span>
+        <h1 class="h2 mb-1">{{ article.title }}</h1>
+        <p class="text-white-50 mb-0">Published: {{ article.published_date|date:"d M Y" }}</p>
+    </div>
+</section>
+<section class="py-5">
+    <div class="container">
+        <div class="amb-card p-4 p-md-5">
+            <p class="lead">{{ article.summary }}</p>
+            <hr>
+            <div class="mb-4" style="white-space:pre-line;">{{ article.content }}</div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'notices:current_affairs' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Current Affairs</a>
+                {% if article.pdf_resource %}
+                <a href="{% url 'notices:current_affairs_pdf' article.slug %}" class="btn btn-amb-primary btn-sm">
+                    <i class="fa-solid fa-file-pdf me-1"></i> Download PDF
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

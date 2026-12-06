@@ -1,0 +1,118 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Admission Enquiries | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Admission &amp; Lead Management</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="enquiries" module_label="Enquiries" %}
+<div class="row g-2 mb-4">
+    <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Total</div><div class="h4 mb-0">{{ counts.total }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="amb-stat-card gold"><div class="small text-muted">New</div><div class="h4 mb-0">{{ counts.new }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="amb-stat-card navy"><div class="small text-muted">Contacted</div><div class="h4 mb-0">{{ counts.contacted }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Interested</div><div class="h4 mb-0">{{ counts.interested }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="amb-stat-card green"><div class="small text-muted">Admitted</div><div class="h4 mb-0">{{ counts.admitted }}</div></div></div>
+    <div class="col-6 col-md-2"><div class="amb-stat-card"><div class="small text-muted">Closed</div><div class="h4 mb-0">{{ counts.closed }}</div></div></div>
+</div>
+
+<form method="get" class="amb-card p-3 mb-3 row g-2">
+    <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search student name, mobile, exam..."></div>
+    <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+            <option value="">All Statuses</option>
+            {% for val, label in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="course" class="form-select form-select-sm">
+            <option value="">All Courses</option>
+            {% for c in courses %}<option value="{{ c.id }}" {% if selected_course == c.id|stringformat:'s' %}selected{% endif %}>{{ c.title }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2"><button type="submit" class="btn btn-amb-primary btn-sm w-100">Filter</button></div>
+</form>
+
+{% if editing_enquiry %}
+<div class="amb-card p-4 mb-4 border-primary">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 mb-0">Edit Enquiry: {{ editing_enquiry.student_name }}</h2>
+        <a href="{% url 'dashboard:enquiries' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+    </div>
+    <form method="post" class="row g-2">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_enquiry">
+        <input type="hidden" name="enquiry_id" value="{{ editing_enquiry.id }}">
+        {{ edit_form.as_p }}
+        <div><button type="submit" class="btn btn-amb-primary btn-sm">Update Enquiry</button></div>
+    </form>
+</div>
+{% endif %}
+
+<div class="d-grid gap-3">
+    {% for e in page_obj %}
+    <div class="amb-card p-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-lg-5 small">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <strong>{{ e.student_name }}</strong>
+                    <span class="badge text-bg-light border">{{ e.mobile_number }}</span>
+                    <span class="badge text-bg-primary">{{ e.get_status_display }}</span>
+                </div>
+                <div class="text-muted">Exam: {{ e.interested_exam }} &bull; Course: {{ e.course_display }} &bull; Mode: {{ e.get_learning_mode_display }}</div>
+                {% if e.message %}<div class="text-muted fst-italic mt-1">"{{ e.message }}"</div>{% endif %}
+                <div class="text-muted mt-1" style="font-size:0.75rem;">Submitted: {{ e.created_at|date:"d M Y H:i" }}</div>
+            </div>
+            <div class="col-lg-4">
+                <form method="post" class="row g-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update">
+                    <input type="hidden" name="enquiry_id" value="{{ e.id }}">
+                    <div class="col-6">
+                        <select name="status" class="form-select form-select-sm">
+                            {% for val, label in status_choices %}<option value="{{ val }}" {% if e.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <select name="assigned_to" class="form-select form-select-sm">
+                            <option value="">Assign Staff</option>
+                            {% for st in staff_users %}<option value="{{ st.id }}" {% if e.assigned_to_id == st.id %}selected{% endif %}>{{ st.display_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-9"><input type="text" name="internal_notes" value="{{ e.internal_notes }}" class="form-control form-control-sm" placeholder="Internal follow-up notes..."></div>
+                    <div class="col-3"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Save</button></div>
+                </form>
+            </div>
+            <div class="col-lg-3 text-lg-end">
+                <div class="d-flex justify-content-lg-end gap-1 mb-2">
+                    <a href="?edit={{ e.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="enquiry_id" value="{{ e.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                </div>
+                {% if e.converted_student %}
+                <span class="badge text-bg-success">Converted ({{ e.converted_student.student_code }})</span>
+                {% else %}
+                <form method="post" class="d-grid gap-1">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="convert_to_student">
+                    <input type="hidden" name="enquiry_id" value="{{ e.id }}">
+                    <select name="convert_course_id" class="form-select form-select-sm">
+                        <option value="">Enrol in Course (Optional)</option>
+                        {% for c in courses %}<option value="{{ c.id }}" {% if e.preferred_course_id == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}
+                    </select>
+                    <select name="convert_batch_id" class="form-select form-select-sm">
+                        <option value="">Assign Batch (Optional)</option>
+                        {% for b in batches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                    </select>
+                    <input type="number" step="0.01" min="0" name="admission_fee" value="{% if default_admission_fee and default_admission_fee > 0 %}{{ default_admission_fee }}{% endif %}" class="form-control form-control-sm" placeholder="Admission Fee INR (Optional)">
+                    <select name="admission_fee_method" class="form-select form-select-sm">
+                        {% for val, label in payment_methods %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                    </select>
+                    <input type="text" name="admission_fee_reference" class="form-control form-control-sm" placeholder="GPay / PhonePe / Ref (Optional)">
+                    <button type="submit" class="btn btn-amb-gold btn-sm">Convert to Student</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="amb-card p-4 text-center text-muted">No admission enquiries found.</div>
+    {% endfor %}
+</div>
+{% include "includes/pagination.html" %}
+{% endblock %}

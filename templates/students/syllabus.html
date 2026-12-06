@@ -1,0 +1,37 @@
+{% extends "students/base_student.html" %}
+{% block title %}Course Syllabus: {{ course.title }} | AMBITION{% endblock %}
+{% block student_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">{{ course.title }} — Official Syllabus PDF</h1>
+        <p class="text-muted small mb-0">View or download the official course syllabus PDF uploaded by AMBITION.</p>
+    </div>
+    {% if selected_version and selected_version.syllabus_pdf %}
+    <a href="{% url 'courses:syllabus_pdf_download' selected_version.id %}" class="btn btn-amb-primary btn-sm">
+        <i class="fa-solid fa-file-pdf me-1"></i> Download PDF ({{ selected_version.version_label }})
+    </a>
+    {% endif %}
+</div>
+
+{% if versions %}
+<div class="amb-card p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="small">
+        <strong>Active Selection:</strong> {{ selected_version.version_label }} ({{ selected_version.get_status_display }}) &bull; Updated {{ selected_version.updated_at|date:"d M Y" }}
+    </div>
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <label for="stu-ver" class="small mb-0">Version:</label>
+        <select id="stu-ver" name="version" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for v in versions %}
+            <option value="{{ v.version_label }}" {% if selected_version.id == v.id %}selected{% endif %}>{{ v.version_label }} ({{ v.get_status_display }})</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+{% endif %}
+
+{% if selected_version and selected_version.summary %}
+<div class="amb-card p-3 mb-3 small text-muted">{{ selected_version.summary }}</div>
+{% endif %}
+
+{% include "courses/_syllabus_pdf_viewer.html" with syllabus_ver=selected_version %}
+{% endblock %}

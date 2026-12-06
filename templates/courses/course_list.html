@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Courses | AMBITION Government Job Academy{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Courses &amp; Exam Preparation Programmes</h1>
+        <p class="text-white-50 mb-0">Search and filter published courses confirmed by AMBITION administration.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <!-- Search & Filter Bar -->
+        <form method="get" class="amb-card p-3 mb-4" aria-label="Course search and filter">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="course-search-q" class="form-label small fw-semibold">Search Keyword</label>
+                    <input type="text" id="course-search-q" name="q" value="{{ keyword }}" class="form-control" placeholder="Search by exam, subject, or course title (e.g., RRB, SSC)...">
+                </div>
+                <div class="col-md-3">
+                    <label for="course-filter-cat" class="form-label small fw-semibold">Exam Category</label>
+                    <select id="course-filter-cat" name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.slug }}" {% if selected_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="course-filter-mode" class="form-label small fw-semibold">Mode</label>
+                    <select id="course-filter-mode" name="mode" class="form-select">
+                        <option value="">All Modes</option>
+                        {% for val, label in learning_modes %}
+                        <option value="{{ val }}" {% if selected_mode == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary flex-grow-1">Filter</button>
+                    <a href="{% url 'courses:list' %}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </div>
+        </form>
+
+        {% if courses %}
+        <div class="row g-4">
+            {% for course in courses %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card amb-card-hover p-4 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <span class="amb-badge-soft">{{ course.category.name }}</span>
+                        {% if course.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <h2 class="h5 mb-2">{{ course.title }}</h2>
+                    <p class="small text-muted flex-grow-1">{{ course.short_summary }}</p>
+                    <div class="small text-muted d-flex flex-wrap gap-3 mb-3">
+                        <span><i class="fa-regular fa-clock me-1"></i>{{ course.duration }}</span>
+                        <span><i class="fa-solid fa-display me-1"></i>{{ course.get_learning_mode_display }}</span>
+                        {% if course.show_fee_publicly and course.fee %}
+                        <span class="fw-semibold text-dark"><i class="fa-solid fa-indian-rupee-sign me-1"></i>{{ course.fee }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'courses:detail' course.slug %}" class="btn btn-amb-primary btn-sm flex-grow-1">View Course &amp; Syllabus</a>
+                        <a href="{% url 'admissions:admission' %}?course={{ course.slug }}" class="btn btn-outline-primary btn-sm">Enquire</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="amb-card p-5 text-center">
+            <i class="fa-solid fa-magnifying-glass fa-2x text-muted mb-3"></i>
+            <h2 class="h5">No courses found</h2>
+            <p class="text-muted small mb-3">No published courses matched your search criteria. Try clearing filters or submit an enquiry for upcoming batches.</p>
+            <a href="{% url 'courses:list' %}" class="btn btn-outline-primary btn-sm">Show All Courses</a>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="amb-dashboard-shell">
+    <aside class="amb-sidebar" aria-label="Admin dashboard navigation">
+        <div class="px-2 pb-3 mb-3 border-bottom border-secondary d-flex justify-content-between align-items-center">
+            <div>
+                <div class="text-warning small fw-bold">ADMIN CONSOLE</div>
+                <div class="text-white fw-semibold small">{{ user.display_name }}</div>
+                <div class="text-white-50" style="font-size:0.74rem;">Role: {{ user.get_role_display }}</div>
+            </div>
+            <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebarNav" aria-expanded="false" aria-controls="adminSidebarNav">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+        </div>
+        <nav class="collapse d-lg-grid gap-1" id="adminSidebarNav">
+            {% with cur=request.resolver_match.url_name %}
+            <a class="amb-sidebar-link {% if cur == 'home' %}active{% endif %}" href="{% url 'dashboard:home' %}"><i class="fa-solid fa-gauge-high"></i> Dashboard</a>
+
+            {% if user.is_admin_staff %}
+            <a class="amb-sidebar-link {% if cur == 'setup' %}active{% endif %}" href="{% url 'dashboard:setup' %}"><i class="fa-solid fa-image"></i> Details &amp; Logo</a>
+            <a class="amb-sidebar-link {% if cur == 'students' %}active{% endif %}" href="{% url 'dashboard:students' %}"><i class="fa-solid fa-user-graduate"></i> Students</a>
+            {% endif %}
+
+            {% if user.is_admin_staff or user.is_content_manager %}
+            <a class="amb-sidebar-link {% if cur == 'faculty' %}active{% endif %}" href="{% url 'dashboard:faculty' %}"><i class="fa-solid fa-chalkboard-user"></i> Faculty</a>
+            <a class="amb-sidebar-link {% if cur == 'courses' %}active{% endif %}" href="{% url 'dashboard:courses' %}"><i class="fa-solid fa-book"></i> Courses</a>
+            <a class="amb-sidebar-link {% if cur == 'categories' %}active{% endif %}" href="{% url 'dashboard:categories' %}"><i class="fa-solid fa-layer-group"></i> Categories</a>
+            <a class="amb-sidebar-link {% if cur == 'syllabus' %}active{% endif %}" href="{% url 'dashboard:syllabus' %}"><i class="fa-solid fa-sitemap"></i> Syllabus</a>
+            {% endif %}
+
+            {% if user.is_admin_staff %}
+            <a class="amb-sidebar-link {% if cur == 'batches' %}active{% endif %}" href="{% url 'dashboard:batches' %}"><i class="fa-solid fa-users-rectangle"></i> Batches</a>
+            <a class="amb-sidebar-link {% if cur == 'timetable' %}active{% endif %}" href="{% url 'dashboard:timetable' %}"><i class="fa-regular fa-calendar-days"></i> Timetable</a>
+            <a class="amb-sidebar-link {% if cur == 'attendance' %}active{% endif %}" href="{% url 'dashboard:attendance' %}"><i class="fa-solid fa-clipboard-user"></i> Attendance</a>
+            <a class="amb-sidebar-link {% if cur == 'enquiries' %}active{% endif %}" href="{% url 'dashboard:enquiries' %}"><i class="fa-solid fa-phone-volume"></i> Enquiries</a>
+            <a class="amb-sidebar-link {% if cur == 'enrolments' %}active{% endif %}" href="{% url 'dashboard:enrolments' %}"><i class="fa-solid fa-id-card"></i> Enrolments</a>
+            {% endif %}
+
+            {% if user.is_admin_staff or user.is_content_manager %}
+            <a class="amb-sidebar-link {% if cur == 'materials' %}active{% endif %}" href="{% url 'dashboard:materials' %}"><i class="fa-solid fa-file-pdf"></i> Study Materials</a>
+            <a class="amb-sidebar-link {% if cur == 'notices' %}active{% endif %}" href="{% url 'dashboard:notices' %}"><i class="fa-solid fa-bullhorn"></i> Exam Updates</a>
+            <a class="amb-sidebar-link {% if cur == 'tests' %}active{% endif %}" href="{% url 'dashboard:tests' %}"><i class="fa-solid fa-file-circle-question"></i> Mock Tests</a>
+            <a class="amb-sidebar-link {% if cur == 'results' %}active{% endif %}" href="{% url 'dashboard:results' %}"><i class="fa-solid fa-trophy"></i> Results</a>
+            {% endif %}
+
+            {% if user.is_admin_staff %}
+            <a class="amb-sidebar-link {% if cur == 'reminders' %}active{% endif %}" href="{% url 'dashboard:reminders' %}"><i class="fa-solid fa-clock"></i> Class Reminders</a>
+            {% endif %}
+
+            {% if user.is_admin_staff or user.is_marketing_manager %}
+            <a class="amb-sidebar-link {% if cur == 'marketing' %}active{% endif %}" href="{% url 'dashboard:marketing' %}"><i class="fa-solid fa-paper-plane"></i> Marketing Campaigns</a>
+            {% endif %}
+
+            {% if user.is_admin_staff %}
+            <a class="amb-sidebar-link {% if cur == 'notifications' %}active{% endif %}" href="{% url 'dashboard:notifications' %}"><i class="fa-solid fa-bell"></i> Notifications</a>
+            <a class="amb-sidebar-link {% if cur == 'payments' or cur == 'payment_receipt' %}active{% endif %}" href="{% url 'dashboard:payments' %}"><i class="fa-solid fa-indian-rupee-sign"></i> Payments</a>
+            {% endif %}
+
+            <a class="amb-sidebar-link {% if cur == 'reports' %}active{% endif %}" href="{% url 'dashboard:reports' %}"><i class="fa-solid fa-chart-line"></i> Reports</a>
+
+            {% if user.is_admin_staff or user.is_content_manager %}
+            <a class="amb-sidebar-link {% if cur == 'settings' %}active{% endif %}" href="{% url 'dashboard:settings' %}"><i class="fa-solid fa-gear"></i> Website Settings</a>
+            {% endif %}
+
+            {% if user.is_admin_staff %}
+            <a class="amb-sidebar-link mt-2 border-top border-secondary pt-2" href="/django-admin/"><i class="fa-solid fa-screwdriver-wrench"></i> Django Admin</a>
+            {% endif %}
+            {% endwith %}
+        </nav>
+    </aside>
+    <div class="amb-dashboard-content">
+        {% block admin_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

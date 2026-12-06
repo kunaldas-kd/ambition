@@ -1,0 +1,141 @@
+{% extends "students/base_student.html" %}
+{% block title %}Student Dashboard | AMBITION{% endblock %}
+{% block student_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Welcome, {{ student.full_name }}</h1>
+        <p class="text-muted small mb-0">Your enrolled courses, upcoming classes, digital syllabi, and mock test progress.</p>
+    </div>
+    <a href="{% url 'students:timetable' %}" class="btn btn-amb-primary btn-sm">View Full Timetable</a>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="amb-stat-card">
+            <div class="small text-muted">Active Courses</div>
+            <div class="h3 mb-0">{{ enrolments|length }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="amb-stat-card gold">
+            <div class="small text-muted">Upcoming Classes</div>
+            <div class="h3 mb-0">{{ upcoming_classes|length }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Pending Mock Tests</div>
+            <div class="h3 mb-0">{{ pending_tests|length }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="amb-stat-card green">
+            <div class="small text-muted">Avg Test Accuracy</div>
+            <div class="h3 mb-0">{{ avg_accuracy }}%</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Enrolled Courses & Batches -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Enrolled Courses &amp; Syllabus</h2>
+                <a href="{% url 'students:courses' %}" class="small">All &rarr;</a>
+            </div>
+            {% for e in enrolments %}
+            <div class="border rounded-3 p-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="fw-semibold small">{{ e.course.title }}</div>
+                    <div class="small text-muted">Batch: {{ e.batch.name|default:"Batch pending assignment" }} {% if e.batch %}({{ e.batch.timing_label }}){% endif %}</div>
+                </div>
+                <a href="{% url 'students:syllabus' e.course_id %}" class="btn btn-outline-primary btn-sm">Open Syllabus</a>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">You have no active course enrolments yet. <a href="{% url 'courses:list' %}">Browse courses</a> or contact administration.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Upcoming Classes & Next-Day Reminder Status -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Upcoming Classes &amp; Reminder Status</h2>
+                <a href="{% url 'students:notifications' %}" class="small">Preferences &rarr;</a>
+            </div>
+            {% if tomorrow_reminders %}
+            <div class="alert alert-info small py-2 mb-3">
+                <i class="fa-solid fa-bell me-1"></i> Next-day class reminder queued/delivered for tomorrow ({{ tomorrow_reminders|length }} channel record(s)).
+            </div>
+            {% endif %}
+            {% for cls in upcoming_classes %}
+            <div class="border-bottom py-2 small">
+                <div class="d-flex justify-content-between">
+                    <strong>{{ cls.subject_display }}: {{ cls.topic }}</strong>
+                    <span class="badge text-bg-light border">{{ cls.session_date|date:"d M" }}</span>
+                </div>
+                <div class="text-muted">{{ cls.time_range_display }} &bull; {{ cls.location_or_meeting }}</div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No upcoming scheduled class sessions for your batches.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Pending Mock Tests & Recent Results -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <h2 class="h5 mb-3">Pending Mock Tests</h2>
+            {% for t in pending_tests %}
+            <div class="border rounded-3 p-3 mb-2 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="fw-semibold small">{{ t.title }}</div>
+                    <div class="small text-muted">{{ t.duration_minutes }} mins &bull; {{ t.total_marks }} marks</div>
+                </div>
+                <a href="{% url 'assessments:instructions' t.slug %}" class="btn btn-amb-primary btn-sm">Start</a>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No pending mock tests right now.</p>
+            {% endfor %}
+
+            <hr>
+            <h3 class="h6 mb-2">Recent Results</h3>
+            {% for res in recent_results %}
+            <div class="d-flex justify-content-between align-items-center small py-1">
+                <span>{{ res.mock_test.title }}</span>
+                <a href="{% url 'assessments:result' res.id %}" class="fw-semibold">{{ res.obtained_marks }} / {{ res.mock_test.total_marks }} ({{ res.accuracy_percent }}%)</a>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No completed test attempts yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Study Materials & Latest Notices -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <h2 class="h5 mb-3">Study Materials &amp; Latest Notices</h2>
+            {% for mat in materials %}
+            <div class="d-flex justify-content-between align-items-center border-bottom py-2 small">
+                <span>{{ mat.title }}</span>
+                <a href="{% url 'materials:download' mat.id %}" class="btn btn-outline-primary btn-sm">Download</a>
+            </div>
+            {% empty %}
+            <p class="small text-muted">No study materials available yet.</p>
+            {% endfor %}
+            <hr>
+            <h3 class="h6 mb-2">Exam Notices</h3>
+            {% for n in notices %}
+            <div class="small py-1">
+                <strong>{{ n.exam_name }}:</strong> {{ n.title }} <span class="text-muted">({{ n.notice_date|date:"d M Y" }})</span>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No active notices.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

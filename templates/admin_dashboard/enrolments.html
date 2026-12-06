@@ -1,0 +1,62 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Enrolments | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Course &amp; Batch Enrolments</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="enrolments" module_label="Enrolments" %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Enrolment{% else %}Create Enrolment{% endif %}</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">{% if editing %}Update Enrolment{% else %}Enrol Student{% endif %}</button>
+                    {% if editing %}<a href="{% url 'dashboard:enrolments' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Student</th><th>Course</th><th>Batch &amp; Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for enr in enrolments %}
+                        <tr>
+                            <td><strong>{{ enr.student.full_name }}</strong><br><span class="text-muted">{{ enr.student.student_code }}</span></td>
+                            <td>{{ enr.course.title }}</td>
+                            <td colspan="2">
+                                <form method="post" class="d-flex gap-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_enrolment">
+                                    <input type="hidden" name="enrolment_id" value="{{ enr.id }}">
+                                    <select name="batch_id" class="form-select form-select-sm">
+                                        <option value="">No Batch</option>
+                                        {% for b in batches %}
+                                            {% if b.course_id == enr.course_id %}
+                                            <option value="{{ b.id }}" {% if enr.batch_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <select name="status" class="form-select form-select-sm">
+                                        {% for val, label in status_choices %}<option value="{{ val }}" {% if enr.status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Save</button>
+                                    <a href="?edit={{ enr.id }}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                                </form>
+                                <form method="post" class="mt-1 d-inline">{% csrf_token %}<input type="hidden" name="action" value="delete_enrolment"><input type="hidden" name="enrolment_id" value="{{ enr.id }}"><button type="submit" class="btn btn-link btn-sm text-danger p-0">Delete</button></form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted">No enrolments yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

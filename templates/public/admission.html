@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Admission Enquiry | AMBITION Government Job Academy{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Admission &amp; Counselling Enquiry</h1>
+        <p class="text-white-50 mb-0">Submit your details securely below to our admission database, or prepare a WhatsApp draft message.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                {% if submitted_enquiry %}
+                <div class="amb-card p-4 mb-4 border-success">
+                    <div class="d-flex align-items-center gap-2 text-success mb-2">
+                        <i class="fa-solid fa-circle-check fa-lg"></i>
+                        <h2 class="h5 mb-0">Enquiry Recorded (#{{ submitted_enquiry.id }})</h2>
+                    </div>
+                    <p class="small text-muted mb-3">
+                        Thank you, <strong>{{ submitted_enquiry.student_name }}</strong>. Your enquiry for <strong>{{ submitted_enquiry.interested_exam }}</strong> ({{ submitted_enquiry.course_display }}) has been saved to our academy database.
+                    </p>
+                    {% if whatsapp_url %}
+                    <div class="bg-light rounded-3 p-3 border">
+                        <div class="fw-semibold small mb-1"><i class="fa-brands fa-whatsapp text-success me-1"></i> Optional WhatsApp Draft Hand-off</div>
+                        <p class="small text-muted mb-2">
+                            Clicking below opens WhatsApp with a prefilled draft message. <strong>You must review and press Send inside WhatsApp</strong> — opening the link does not send it automatically.
+                        </p>
+                        <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm">
+                            <i class="fa-brands fa-whatsapp me-1"></i> Open WhatsApp with Draft
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="amb-card p-4">
+                    <h2 class="h4 mb-1">Admission Enquiry Form</h2>
+                    <p class="small text-muted mb-4">All required fields are validated on both your browser and our server.</p>
+
+                    <form method="post" novalidate data-loading-submit>
+                        {% csrf_token %}
+                        <datalist id="exam-options">
+                            {% for cat in categories %}
+                            <option value="{{ cat.name }}">
+                            {% endfor %}
+                            <option value="RRB NTPC / Group D">
+                            <option value="SSC CGL / CHSL">
+                            <option value="IBPS / SBI Banking">
+                            <option value="WBPSC / WB Police">
+                            <option value="UPSC Foundation">
+                            <option value="Defence (NDA/CDS/AFCAT)">
+                            <option value="Teaching (CTET/TET)">
+                            <option value="Other">
+                        </datalist>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="{{ form.student_name.id_for_label }}" class="form-label fw-semibold">Student Name *</label>
+                                {{ form.student_name }}
+                                {% if form.student_name.errors %}<div class="text-danger small mt-1">{{ form.student_name.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.mobile_number.id_for_label }}" class="form-label fw-semibold">Mobile Number *</label>
+                                {{ form.mobile_number }}
+                                {% if form.mobile_number.errors %}<div class="text-danger small mt-1">{{ form.mobile_number.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.email.id_for_label }}" class="form-label fw-semibold">Email (Optional)</label>
+                                {{ form.email }}
+                                {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.interested_exam.id_for_label }}" class="form-label fw-semibold">Interested Examination *</label>
+                                {{ form.interested_exam }}
+                                {% if form.interested_exam.errors %}<div class="text-danger small mt-1">{{ form.interested_exam.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.preferred_course.id_for_label }}" class="form-label fw-semibold">Preferred Course *</label>
+                                {{ form.preferred_course }}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.learning_mode.id_for_label }}" class="form-label fw-semibold">Preferred Learning Mode *</label>
+                                {{ form.learning_mode }}
+                            </div>
+                            <div class="col-12">
+                                <label for="{{ form.message.id_for_label }}" class="form-label fw-semibold">Message (Optional)</label>
+                                {{ form.message }}
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    {{ form.consent_given }}
+                                    <label class="form-check-label small" for="{{ form.consent_given.id_for_label }}">
+                                        {{ form.consent_given.label }} (<a href="{% url 'core:privacy_policy' %}" target="_blank">Privacy Policy</a>) *
+                                    </label>
+                                </div>
+                                {% if form.consent_given.errors %}<div class="text-danger small mt-1">{{ form.consent_given.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    {{ form.marketing_opt_in }}
+                                    <label class="form-check-label small text-muted" for="{{ form.marketing_opt_in.id_for_label }}">
+                                        {{ form.marketing_opt_in.label }}
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-amb-primary mt-4 px-4 py-2">Submit Enquiry</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="amb-card p-4 mb-4">
+                    <h3 class="h5 mb-3">What Happens Next?</h3>
+                    <ol class="small text-muted d-grid gap-2 ps-3 mb-0">
+                        <li>Your enquiry is stored securely with your privacy consent timestamp.</li>
+                        <li>Our academic coordinator reviews your exam target and preferred batch timing.</li>
+                        <li>If you choose the WhatsApp hand-off button after submission, WhatsApp opens a draft for you to press Send.</li>
+                    </ol>
+                </div>
+                <div class="amb-card p-4 bg-light">
+                    <h3 class="h6 mb-2">Already Decided?</h3>
+                    <p class="small text-muted mb-3">Register directly for a Student Portal account to access public syllabi and sample tests immediately.</p>
+                    <a href="{% url 'accounts:register' %}" class="btn btn-amb-gold btn-sm">Student Portal Registration</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

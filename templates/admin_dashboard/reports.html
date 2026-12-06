@@ -1,0 +1,89 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Reports &amp; Analytics | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Institute Reports &amp; Analytics</h1>
+        <p class="text-muted small mb-0">Calculated directly from live database records.</p>
+    </div>
+    {% if is_ops %}
+    <div class="d-flex gap-2">
+        <a href="{% url 'dashboard:export_report' 'enquiries' %}" class="btn btn-outline-primary btn-sm">Export Enquiries CSV</a>
+        <a href="{% url 'dashboard:export_report' 'reminders' %}" class="btn btn-outline-primary btn-sm">Export Reminders CSV</a>
+        <a href="{% url 'dashboard:export_report' 'marketing' %}" class="btn btn-outline-primary btn-sm">Export Campaigns CSV</a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-4">
+    {% if is_ops %}<div class="col-6 col-md-3"><div class="amb-stat-card"><div class="small text-muted">Total Students</div><div class="h3 mb-0">{{ total_students }}</div></div></div>{% endif %}
+    <div class="col-6 col-md-3"><div class="amb-stat-card gold"><div class="small text-muted">Active Courses</div><div class="h3 mb-0">{{ active_courses }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="amb-stat-card navy"><div class="small text-muted">Enquiries / Admitted</div><div class="h3 mb-0">{{ total_enquiries }} / {{ admitted_enquiries }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="amb-stat-card green"><div class="small text-muted">Marketing Campaigns</div><div class="h3 mb-0">{{ total_campaigns }}</div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Enquiries by Status</h2>
+            <canvas id="enquiryChart" height="200"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Class Reminder Delivery Breakdown</h2>
+            <canvas id="reminderChart" height="200"></canvas>
+        </div>
+    </div>
+</div>
+
+{% if is_ops %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Mock Test Participation Summary</h2>
+            <ul class="list-unstyled small mb-0 d-grid gap-2">
+                <li><strong>Total Mock Tests:</strong> {{ test_summary.total_tests }}</li>
+                <li><strong>Completed Attempts:</strong> {{ test_summary.total_attempts }}</li>
+                <li><strong>Average Accuracy:</strong> {{ test_summary.avg_accuracy }}%</li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Fee Collection Summary</h2>
+            <ul class="list-unstyled small mb-0 d-grid gap-2">
+                <li><strong>Total Fee Billed:</strong> INR {{ payment_summary.billed|default:"0.00" }}</li>
+                <li><strong>Total Collected:</strong> INR {{ payment_summary.collected|default:"0.00" }}</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{{ chart_data|json_script:"amb-report-chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const payload = JSON.parse(document.getElementById("amb-report-chart-data").textContent);
+    if (window.Chart) {
+        new Chart(document.getElementById("enquiryChart"), {
+            type: "bar",
+            data: {
+                labels: payload.enquiry_labels.length ? payload.enquiry_labels : ["No Data"],
+                datasets: [{ label: "Enquiries", data: payload.enquiry_counts.length ? payload.enquiry_counts : [0], backgroundColor: "#2563EB" }]
+            }
+        });
+        new Chart(document.getElementById("reminderChart"), {
+            type: "doughnut",
+            data: {
+                labels: payload.reminder_labels.length ? payload.reminder_labels : ["No Logs"],
+                datasets: [{ data: payload.reminder_counts.length ? payload.reminder_counts : [1], backgroundColor: ["#10B981", "#F59E0B", "#EF4444", "#64748B"] }]
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

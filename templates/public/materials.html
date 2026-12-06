@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Study Materials | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Study Materials &amp; Practice Resources</h1>
+        <p class="text-white-50 mb-0">Download public study PDFs or sign in to access course-exclusive student materials.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <form method="get" class="amb-card p-3 mb-4">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label for="mat-q" class="form-label small fw-semibold">Keyword</label>
+                    <input id="mat-q" type="text" name="q" value="{{ keyword }}" class="form-control" placeholder="Search materials...">
+                </div>
+                <div class="col-md-3">
+                    <label for="mat-cat" class="form-label small fw-semibold">Category</label>
+                    <select id="mat-cat" name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.slug }}" {% if selected_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="mat-course" class="form-label small fw-semibold">Course</label>
+                    <select id="mat-course" name="course" class="form-select">
+                        <option value="">All Courses</option>
+                        {% for c in courses %}
+                        <option value="{{ c.slug }}" {% if selected_course == c.slug %}selected{% endif %}>{{ c.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary flex-grow-1">Filter</button>
+                    <a href="{% url 'materials:list' %}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+            </div>
+        </form>
+
+        {% if materials %}
+        <div class="row g-3">
+            {% for mat in materials %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card p-4 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge text-bg-primary">{{ mat.file_type }}</span>
+                        {% if not mat.is_public %}<span class="badge text-bg-warning text-dark">Enrolled Students</span>{% else %}<span class="badge text-bg-success">Public</span>{% endif %}
+                    </div>
+                    <h2 class="h6 mb-2">{{ mat.title }}</h2>
+                    <p class="small text-muted flex-grow-1">{{ mat.description|default:"Downloadable study resource." }}</p>
+                    <div class="small text-muted mb-3">
+                        {% if mat.course %}{{ mat.course.title }} &bull; {% endif %}
+                        {{ mat.published_at|date:"d M Y" }}
+                    </div>
+                    <a href="{% url 'materials:download' mat.id %}" class="btn btn-outline-primary btn-sm">
+                        <i class="fa-solid fa-download me-1"></i> Download Resource
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="amb-card p-4 text-center text-muted">No study materials found for the selected filter.</div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

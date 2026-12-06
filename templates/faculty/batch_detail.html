@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ batch.name }} | Faculty Portal{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="h3 mb-1">{{ batch.name }} ({{ batch.code }})</h1>
+            <p class="text-white-50 mb-0">{{ batch.course.title }} &bull; {{ batch.timing_label }}</p>
+        </div>
+        <a href="{% url 'faculty:dashboard' %}" class="btn btn-outline-light btn-sm">&larr; Back to Faculty Dashboard</a>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="amb-card p-4 mb-4">
+                    <h2 class="h5 mb-3">Add Class Session</h2>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="add_session">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Subject (Optional)</label>
+                            <select name="subject_id" class="form-select form-select-sm">
+                                <option value="">General / Course Session</option>
+                                {% for subj in subjects %}<option value="{{ subj.id }}">{{ subj.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Topic *</label><input type="text" name="topic" class="form-control form-control-sm" required></div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-4"><label class="form-label small fw-semibold">Date *</label><input type="date" name="session_date" class="form-control form-control-sm" required></div>
+                            <div class="col-4"><label class="form-label small fw-semibold">Start *</label><input type="time" name="start_time" class="form-control form-control-sm" required></div>
+                            <div class="col-4"><label class="form-label small fw-semibold">End *</label><input type="time" name="end_time" class="form-control form-control-sm" required></div>
+                        </div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Classroom / Meeting Link</label><input type="text" name="location_or_meeting" value="{{ batch.classroom_or_link }}" class="form-control form-control-sm"></div>
+                        <div class="mb-3"><label class="form-label small fw-semibold">Class Notes</label><textarea name="notes" class="form-control form-control-sm" rows="2"></textarea></div>
+                        <button type="submit" class="btn btn-amb-primary btn-sm">Schedule Class</button>
+                    </form>
+                </div>
+
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">Enrolled Students ({{ enrolments|length }})</h2>
+                    <ul class="list-group list-group-flush small">
+                        {% for e in enrolments %}
+                        <li class="list-group-item px-0 d-flex justify-content-between">
+                            <span>{{ e.student.full_name }}</span>
+                            <span class="text-muted">{{ e.student.student_code }}</span>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item px-0 text-muted">No active students in this batch.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="amb-card p-4 mb-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h2 class="h5 mb-0">Mark Student Attendance ({{ attendance_date|date:"d M Y" }})</h2>
+                        <form method="get" class="d-flex gap-1">
+                            <input type="date" name="date" value="{{ attendance_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Load</button>
+                        </form>
+                    </div>
+                    {% if attendance_rows %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="mark_attendance">
+                        <input type="hidden" name="attendance_date" value="{{ attendance_date|date:'Y-m-d' }}">
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle small">
+                                <thead><tr><th>Student</th><th>Status</th><th>Remarks</th></tr></thead>
+                                <tbody>
+                                    {% for row in attendance_rows %}
+                                    <tr>
+                                        <td><strong>{{ row.student.full_name }}</strong> <span class="text-muted">({{ row.student.student_code }})</span></td>
+                                        <td>
+                                            <select name="status_{{ row.student.id }}" class="form-select form-select-sm">
+                                                {% for val, lbl in attendance_status_choices %}
+                                                <option value="{{ val }}" {% if row.status == val %}selected{% endif %}>{{ lbl }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
+                                        <td><input type="text" name="remarks_{{ row.student.id }}" value="{{ row.remarks }}" class="form-control form-control-sm" placeholder="Optional"></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <button type="submit" class="btn btn-amb-primary btn-sm">Save Attendance</button>
+                    </form>
+                    {% else %}
+                    <p class="small text-muted mb-0">No active students enrolled in this batch.</p>
+                    {% endif %}
+                </div>
+
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">Batch Class Sessions</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle small mb-0">
+                            <thead><tr><th>Date &amp; Time</th><th>Subject &amp; Topic</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody>
+                                {% for s in sessions %}
+                                <tr>
+                                    <td>{{ s.session_date|date:"d M Y" }}<br><span class="text-muted">{{ s.time_range_display }}</span></td>
+                                    <td><strong>{{ s.subject_display }}</strong><br>{{ s.topic }}</td>
+                                    <td><span class="badge text-bg-light border">{{ s.get_status_display }}</span></td>
+                                    <td>
+                                        <form method="post" class="d-flex gap-1">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="update_session_status">
+                                            <input type="hidden" name="session_id" value="{{ s.id }}">
+                                            <select name="status" class="form-select form-select-sm">
+                                                <option value="scheduled" {% if s.status == 'scheduled' %}selected{% endif %}>Scheduled</option>
+                                                <option value="completed" {% if s.status == 'completed' %}selected{% endif %}>Completed</option>
+                                                <option value="cancelled" {% if s.status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+                                                <option value="rescheduled" {% if s.status == 'rescheduled' %}selected{% endif %}>Rescheduled</option>
+                                            </select>
+                                            <button type="submit" class="btn btn-outline-primary btn-sm">Save</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted">No sessions scheduled yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

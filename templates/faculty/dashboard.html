@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Faculty Portal | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <span class="badge text-bg-warning text-dark mb-1">FACULTY PORTAL &bull; LIMITED ACCESS</span>
+            <h1 class="h2 mb-1">{{ faculty_profile.name|default:user.display_name }}</h1>
+            <p class="text-white-50 mb-0">{{ faculty_profile.subject|default:"Assigned Academic Mentor" }}</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'faculty:resources' %}" class="btn btn-amb-gold btn-sm">Resources &amp; Test Performance</a>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-3 mb-4">
+            <div class="col-md-4"><div class="amb-stat-card"><div class="small text-muted">Assigned Batches</div><div class="h3 mb-0">{{ batches|length }}</div></div></div>
+            <div class="col-md-4"><div class="amb-stat-card gold"><div class="small text-muted">Active Enrolled Students</div><div class="h3 mb-0">{{ student_count }}</div></div></div>
+            <div class="col-md-4"><div class="amb-stat-card navy"><div class="small text-muted">Upcoming Sessions</div><div class="h3 mb-0">{{ upcoming_sessions|length }}</div></div></div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">My Assigned Batches</h2>
+                    {% for b in batches %}
+                    <div class="border rounded-3 p-3 mb-2 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small">{{ b.name }} ({{ b.code }})</div>
+                            <div class="small text-muted">{{ b.course.title }} &bull; {{ b.timing_label }}</div>
+                        </div>
+                        <a href="{% url 'faculty:batch_detail' b.id %}" class="btn btn-amb-primary btn-sm">Manage Batch</a>
+                    </div>
+                    {% empty %}
+                    <p class="small text-muted mb-0">No batches assigned yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">Upcoming Class Schedule</h2>
+                    {% for s in upcoming_sessions %}
+                    <div class="border-bottom py-2 small">
+                        <div class="d-flex justify-content-between">
+                            <strong>{{ s.subject_display }}: {{ s.topic }}</strong>
+                            <span class="badge text-bg-light border">{{ s.session_date|date:"d M Y" }}</span>
+                        </div>
+                        <div class="text-muted">{{ s.batch.name }} &bull; {{ s.time_range_display }} &bull; {{ s.get_status_display }}</div>
+                    </div>
+                    {% empty %}
+                    <p class="small text-muted mb-0">No upcoming sessions scheduled.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

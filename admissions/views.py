@@ -1,0 +1,113 @@
+"""Public admission enquiry submission and WhatsApp click-to-chat draft builder."""
+from urllib.parse import quote
+
+from django.conf import settings
+from django.contrib import messages
+from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from core.models import SiteSetting
+from courses.models import Category, Course
+from marketing.models import CommunicationConsent
+
+from .forms import PublicEnquiryForm
+from .models import Enquiry
+
+
+def build_whatsapp_draft_url(enquiry: Enquiry, whatsapp_number: str) -> str:
+    """Create a WhatsApp wa.me draft URL (opening WhatsApp does NOT send the message automatically)."""
+    digits = "".join(ch for ch in (whatsapp_number or "") if ch.isdigit())
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        digits = f"91{digits}"
+    text = (
+        f"Hello AMBITION Government Job Academy,\n"
+        f"I submitted an admission enquiry.\n"
+        f"Name: {enquiry.student_name}\n"
+        f"Mobile: {enquiry.mobile_number}\n"
+        f"Exam Interest: {enquiry.interested_exam}\n"
+        f"Course: {enquiry.course_display}\n"
+        f"Preferred Mode: {enquiry.get_learning_mode_display()}"
+    )
+    if enquiry.message:
+        text += f"\nNote: {enquiry.message}"
+    return f"https://wa.me/{digits}?text={quote(text)}"
+
+
+@require_http_methods(["GET", "POST"])
+def admission_view(request):
+    site = SiteSetting.get_solo()
+    wa_number = site.whatsapp_number or getattr(settings, "AMBITION_WHATSAPP_NUMBER", "")
+    initial = {}
+    course_slug = request.GET.get("course")
+    if course_slug:
+        course = Course.objects.filter(slug=course_slug, is_published=True, is_active=True).first()
+        if course:
+            initial["preferred_course"] = course.id
+            initial["interested_exam"] = course.category.name
+
+    submitted_enquiry = None
+    whatsapp_url = ""
+
+    if request.method == "POST":
+        form = PublicEnquiryForm(request.POST)
+        if form.is_valid():
+            enquiry = form.save(commit=False)
+            enquiry.consent_at = timezone.now()
+            if not enquiry.preferred_course:
+                enquiry.preferred_course_text = "Not sure yet"
+            enquiry.save()
+
+            if form.cleaned_data.get("marketing_opt_in"):
+                existing_consent = None
+                if enquiry.email:
+                    existing_consent = CommunicationConsent.objects.filter(email__iexact=enquiry.email).first()
+                if not existing_consent:
+                    existing_consent = CommunicationConsent.objects.filter(mobile_number=enquiry.mobile_number).first()
+                if existing_consent:
+                    existing_consent.enquiry = enquiry
+                    existing_consent.contact_name = enquiry.student_name
+                    if enquiry.email:
+                        existing_consent.email = enquiry.email
+                        existing_consent.allow_email = True
+                    existing_consent.allow_whatsapp = True
+                    existing_consent.opted_out = False
+                    existing_consent.opted_out_at = None
+                    existing_consent.save()
+                else:
+                    CommunicationConsent.objects.create(
+                        enquiry=enquiry,
+                        contact_name=enquiry.student_name,
+                        email=enquiry.email,
+                        mobile_number=enquiry.mobile_number,
+                        allow_email=bool(enquiry.email),
+                        allow_whatsapp=True,
+                        allow_sms=False,
+                        opted_out=False,
+                        consent_source="admission_enquiry",
+                    )
+
+            submitted_enquiry = enquiry
+            whatsapp_url = build_whatsapp_draft_url(enquiry, wa_number)
+            messages.success(
+                request,
+                "Thank you! Your admission enquiry has been saved in our system. Our counselling desk will contact you.",
+            )
+            form = PublicEnquiryForm()
+    else:
+        form = PublicEnquiryForm(initial=initial)
+
+    categories = Category.objects.filter(is_active=True)
+    return render(
+        request,
+        "public/admission.html",
+        {
+            "form": form,
+            "categories": categories,
+            "submitted_enquiry": submitted_enquiry,
+            "whatsapp_url": whatsapp_url,
+            "wa_configured": bool(wa_number),
+        },
+    )

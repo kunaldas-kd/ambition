@@ -1,0 +1,138 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Website Settings &amp; Roles | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Website Settings, FAQs, Testimonials &amp; Audit Logs</h1>
+<div class="row g-4">
+    {% if user.is_admin_staff %}
+    <div class="col-lg-6">
+        <div class="amb-card p-4 mb-4 border-primary-subtle">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0"><i class="fa-solid fa-indian-rupee-sign text-primary me-1"></i> Institute Fee Structure Defaults</h2>
+                <span class="badge text-bg-light border">Auto-Applied</span>
+            </div>
+            <p class="small text-muted mb-3">Set the default One-Time Admission Fee and Monthly Tuition Fee here. They automatically pre-fill in Student Admission, Enquiry Conversion, and the Payments Control Form.</p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_fees">
+                {{ fee_form.as_p }}
+                <button type="submit" class="btn btn-amb-gold btn-sm">Save Admission &amp; Monthly Fees</button>
+            </form>
+        </div>
+
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">Institute Site Settings &amp; Logo</h2>
+            {% if site_settings.has_logo %}
+            <div class="mb-3 d-flex align-items-center gap-3">
+                <img src="{{ site_settings.logo.url }}" alt="AMBITION Logo" style="height:56px; width:auto; object-fit:contain;" class="border rounded p-1">
+                <span class="small text-muted">Current official logo</span>
+            </div>
+            {% endif %}
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_site">
+                {{ site_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Settings</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-lg-6">
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">{% if editing_faq %}Edit FAQ{% else %}Manage FAQs{% endif %}</h2>
+            <form method="post" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_faq">
+                {% if editing_faq %}<input type="hidden" name="faq_id" value="{{ editing_faq.id }}">{% endif %}
+                {{ faq_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm">{% if editing_faq %}Update FAQ{% else %}Add FAQ{% endif %}</button>
+                    {% if editing_faq %}<a href="{% url 'dashboard:settings' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+            {% for f in faqs %}
+            <div class="border-top py-2 d-flex justify-content-between align-items-center gap-2 small">
+                <span>{{ f.question }}</span>
+                <div class="d-flex gap-1">
+                    <a href="?edit_faq={{ f.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_faq"><input type="hidden" name="faq_id" value="{{ f.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">{% if editing_testimonial %}Edit Testimonial{% else %}Manage Testimonials (Verified &amp; Consented Only){% endif %}</h2>
+            <form method="post" enctype="multipart/form-data" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_testimonial">
+                {% if editing_testimonial %}<input type="hidden" name="testimonial_id" value="{{ editing_testimonial.id }}">{% endif %}
+                {{ testimonial_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-navy btn-sm">{% if editing_testimonial %}Update Testimonial{% else %}Save Testimonial{% endif %}</button>
+                    {% if editing_testimonial %}<a href="{% url 'dashboard:settings' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+            {% for t in testimonials %}
+            <div class="border-top py-2 d-flex justify-content-between align-items-center gap-2 small">
+                <span>{{ t.student_name }} ({{ t.exam_name }})</span>
+                <div class="d-flex gap-1">
+                    <a href="?edit_testimonial={{ t.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_testimonial"><input type="hidden" name="testimonial_id" value="{{ t.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if user.is_super_admin %}
+    <div class="col-12">
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">Staff Role Management (Super Admin Only)</h2>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>User</th><th>Current Role</th><th>Update Role</th></tr></thead>
+                    <tbody>
+                        {% for su in staff_users %}
+                        <tr>
+                            <td>{{ su.display_name }} ({{ su.email }})</td>
+                            <td>{{ su.get_role_display }}</td>
+                            <td>
+                                <form method="post" class="d-flex gap-2">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_user_role">
+                                    <input type="hidden" name="user_id" value="{{ su.id }}">
+                                    <select name="role" class="form-select form-select-sm" style="max-width:220px;">
+                                        {% for val, label in role_choices %}<option value="{{ val }}" {% if su.role == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-12">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Recent Security &amp; Admin Audit Logs</h2>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Summary</th><th>IP</th></tr></thead>
+                    <tbody>
+                        {% for a in audit_logs %}
+                        <tr><td>{{ a.created_at|date:"d M Y H:i" }}</td><td>{{ a.actor.email|default:"System" }}</td><td><code>{{ a.action }}</code></td><td>{{ a.summary }}</td><td>{{ a.ip_address|default:"-" }}</td></tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-muted text-center">No audit events recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

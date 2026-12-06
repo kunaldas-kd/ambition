@@ -1,0 +1,13 @@
+{% if page_obj.has_other_pages %}
+<nav class="mt-3" aria-label="Pagination">
+    <ul class="pagination pagination-sm justify-content-end mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if selected_category %}&category={{ selected_category|urlencode }}{% endif %}{% if selected_status %}&status={{ selected_status|urlencode }}{% endif %}{% if selected_course %}&course={{ selected_course|urlencode }}{% endif %}{% if selected_batch %}&batch={{ selected_batch|urlencode }}{% endif %}{% if selected_date %}&date={{ selected_date|urlencode }}{% endif %}">Previous</a></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if selected_category %}&category={{ selected_category|urlencode }}{% endif %}{% if selected_status %}&status={{ selected_status|urlencode }}{% endif %}{% if selected_course %}&course={{ selected_course|urlencode }}{% endif %}{% if selected_batch %}&batch={{ selected_batch|urlencode }}{% endif %}{% if selected_date %}&date={{ selected_date|urlencode }}{% endif %}">Next</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}

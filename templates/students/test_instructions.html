@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ mock_test.title }} — Instructions | AMBITION{% endblock %}
+{% block content %}
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="amb-card p-4 p-md-5">
+                    <span class="amb-badge-soft mb-2">{{ mock_test.category.name|default:"Mock Assessment" }}</span>
+                    <h1 class="h3 mb-3">{{ mock_test.title }}</h1>
+                    <div class="row g-3 mb-4">
+                        <div class="col-sm-4"><div class="border rounded-3 p-3 text-center"><div class="small text-muted">Duration</div><div class="fw-bold">{{ mock_test.duration_minutes }} Mins</div></div></div>
+                        <div class="col-sm-4"><div class="border rounded-3 p-3 text-center"><div class="small text-muted">Questions</div><div class="fw-bold">{{ question_count }}</div></div></div>
+                        <div class="col-sm-4"><div class="border rounded-3 p-3 text-center"><div class="small text-muted">Total Marks</div><div class="fw-bold">{{ mock_test.total_marks }}</div></div></div>
+                    </div>
+                    <h2 class="h6">Instructions</h2>
+                    <p class="small text-muted">{{ mock_test.instructions }}</p>
+                    <ul class="small text-muted mb-4">
+                        <li>Passing Marks: {{ mock_test.passing_marks }}</li>
+                        <li>Negative Marking: {% if mock_test.negative_marking_enabled %}Enabled (-{{ mock_test.default_negative_marks }} per wrong answer unless specified){% else %}Disabled{% endif %}</li>
+                        <li>Timer runs on the server and automatically submits when time expires.</li>
+                    </ul>
+
+                    {% if in_progress %}
+                    <a href="{% url 'assessments:take' in_progress.id %}" class="btn btn-warning btn-lg">Resume In-Progress Attempt</a>
+                    {% elif completed and not mock_test.allow_retake %}
+                    <div class="alert alert-info small">You have already completed this test.</div>
+                    <a href="{% url 'assessments:result' completed.id %}" class="btn btn-amb-primary">View Your Result</a>
+                    {% else %}
+                    <form method="post" action="{% url 'assessments:start' mock_test.slug %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-amb-primary btn-lg">Start Timed Mock Test</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

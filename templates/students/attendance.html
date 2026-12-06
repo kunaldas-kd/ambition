@@ -1,0 +1,57 @@
+{% extends "students/base_student.html" %}
+{% block title %}My Attendance | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-3">My Class Attendance</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="amb-stat-card green">
+            <div class="small text-muted">Attendance Rate</div>
+            <div class="h3 mb-0">{{ summary.percent }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="amb-stat-card">
+            <div class="small text-muted">Present (+ Late)</div>
+            <div class="h3 mb-0">{{ summary.present }} <span class="fs-6 text-muted">(+{{ summary.late }})</span></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="amb-stat-card gold">
+            <div class="small text-muted">Absent</div>
+            <div class="h3 mb-0 text-danger">{{ summary.absent }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Total Marked Classes</div>
+            <div class="h3 mb-0">{{ summary.total }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="amb-card p-4">
+    <h2 class="h5 mb-3">Attendance Register</h2>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-0">
+            <thead><tr><th>Date</th><th>Course &amp; Batch</th><th>Status</th><th>Remarks</th></tr></thead>
+            <tbody>
+                {% for a in records %}
+                <tr>
+                    <td class="fw-semibold">{{ a.attendance_date|date:"d M Y" }}</td>
+                    <td>{{ a.batch.course.title }} &bull; <span class="text-muted">{{ a.batch.name }}</span></td>
+                    <td>
+                        <span class="badge {% if a.status == 'present' %}text-bg-success{% elif a.status == 'absent' %}text-bg-danger{% elif a.status == 'late' %}text-bg-warning text-dark{% else %}text-bg-secondary{% endif %}">
+                            {{ a.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-muted">{{ a.remarks|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">No attendance records marked yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

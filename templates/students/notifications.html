@@ -1,0 +1,61 @@
+{% extends "students/base_student.html" %}
+{% block title %}Reminders &amp; Communication Preferences | AMBITION{% endblock %}
+{% block student_content %}
+<h1 class="h3 mb-4">Class Reminders &amp; Communication Preferences</h1>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <h2 class="h5 mb-3">Notification Channel Preferences</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_preferences">
+                <h3 class="h6 text-primary">Next-Day Class Reminders (Academic)</h3>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="class_reminder_in_app" id="cr-inapp" {% if pref.class_reminder_in_app %}checked{% endif %}><label class="form-check-label small" for="cr-inapp">In-App Notifications</label></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="class_reminder_email" id="cr-email" {% if pref.class_reminder_email %}checked{% endif %}><label class="form-check-label small" for="cr-email">Email Reminders</label></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="class_reminder_whatsapp" id="cr-wa" {% if pref.class_reminder_whatsapp %}checked{% endif %}><label class="form-check-label small" for="cr-wa">WhatsApp Reminders</label></div>
+                <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="class_reminder_sms" id="cr-sms" {% if pref.class_reminder_sms %}checked{% endif %}><label class="form-check-label small" for="cr-sms">SMS Reminders</label></div>
+                <div class="mb-3">
+                    <label for="wa-num" class="form-label small fw-semibold">WhatsApp Number</label>
+                    <input id="wa-num" type="text" name="whatsapp_number" value="{{ pref.whatsapp_number }}" class="form-control form-control-sm" placeholder="10-digit mobile">
+                </div>
+
+                <hr>
+                <h3 class="h6 text-primary">Promotional Marketing (Separate Consent)</h3>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="marketing_email" id="mk-email" {% if consent.allow_email and not consent.opted_out %}checked{% endif %}><label class="form-check-label small" for="mk-email">Promotional Email updates</label></div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="marketing_whatsapp" id="mk-wa" {% if consent.allow_whatsapp and not consent.opted_out %}checked{% endif %}><label class="form-check-label small" for="mk-wa">Promotional WhatsApp updates</label></div>
+                <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="marketing_sms" id="mk-sms" {% if consent.allow_sms and not consent.opted_out %}checked{% endif %}><label class="form-check-label small" for="mk-sms">Promotional SMS updates</label></div>
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Preferences</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Recent Notification History</h2>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="mark_all_read">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Mark In-App Read</button>
+                </form>
+            </div>
+            <div class="d-grid gap-2" style="max-height:420px; overflow-y:auto;">
+                {% for log in logs %}
+                <div class="border rounded-3 p-3 small">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="badge text-bg-light border">{{ log.get_channel_display }}</span>
+                        <span class="badge {% if log.status == 'sent' %}text-bg-success{% elif log.status == 'simulated' %}text-bg-warning text-dark{% else %}text-bg-danger{% endif %}">{{ log.get_status_display }}</span>
+                    </div>
+                    <div class="fw-semibold">{{ log.subject|default:log.get_notification_type_display }}</div>
+                    <div class="text-muted" style="white-space:pre-line;">{{ log.message_body|truncatechars:220 }}</div>
+                    <div class="text-muted mt-1" style="font-size:0.75rem;">{{ log.created_at|date:"d M Y H:i" }}</div>
+                </div>
+                {% empty %}
+                <p class="text-muted small mb-0">No notifications recorded yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

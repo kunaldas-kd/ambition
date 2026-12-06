@@ -1,0 +1,58 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Faculty Management | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-4">Faculty Management</h1>
+{% include "admin_dashboard/_excel_import_card.html" with module_key="faculty" module_label="Faculty" %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing %}Edit Faculty{% else %}Add Faculty Member{% endif %}</h2>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Faculty</button>
+                {% if editing %}<a href="{% url 'dashboard:faculty' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="amb-card p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Name &amp; Login Email</th><th>Subject</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for f in faculty_list %}
+                        <tr>
+                            <td>
+                                <strong>{{ f.name }}</strong><br>
+                                <span class="text-muted">{{ f.qualification }}</span>
+                                <div class="mt-1">
+                                    {% if f.user %}
+                                    <span class="badge text-bg-primary">Faculty Login</span>
+                                    <span class="text-muted ms-1">{{ f.user.email }}</span>
+                                    {% else %}
+                                    <span class="badge text-bg-warning text-dark">Login Email Missing</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>{{ f.subject }}</td>
+                            <td>
+                                {% if f.is_verified %}<span class="badge text-bg-light border text-success">Verified</span>{% else %}<span class="badge text-bg-light border">Unverified</span>{% endif %}<br>
+                                {% if f.is_published %}<span class="badge text-bg-success mt-1">Published</span>{% else %}<span class="badge text-bg-secondary mt-1">Draft</span>{% endif %}
+                            </td>
+                            <td class="d-flex gap-1">
+                                <a href="?edit={{ f.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="faculty_id" value="{{ f.id }}"><button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Delete this faculty profile?">Del</button></form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-muted text-center">No faculty records.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

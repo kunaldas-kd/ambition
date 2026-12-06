@@ -1,0 +1,259 @@
+{% if grouped_subjects %}
+<!-- Visual KPI Strip -->
+<div class="row g-2 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="border rounded-3 p-3 bg-light text-center">
+            <div class="small text-muted">Subjects</div>
+            <div class="h4 mb-0 text-primary">{{ viz_data.total_subjects }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="border rounded-3 p-3 bg-light text-center">
+            <div class="small text-muted">Chapters / Units</div>
+            <div class="h4 mb-0">{{ viz_data.total_chapters }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="border rounded-3 p-3 bg-light text-center">
+            <div class="small text-muted">Topics</div>
+            <div class="h4 mb-0">{{ viz_data.total_topics }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="border rounded-3 p-3 bg-light text-center">
+            <div class="small text-muted">Est. Study Hours</div>
+            <div class="h4 mb-0 text-warning">{{ viz_data.total_hours }}h</div>
+        </div>
+    </div>
+</div>
+
+{% if can_track_progress %}
+<div class="border rounded-3 p-3 mb-4 bg-white">
+    <div class="d-flex justify-content-between align-items-center small mb-1">
+        <strong><i class="fa-solid fa-chart-simple text-success me-1"></i> Your Study Progress</strong>
+        <span id="syllabus-progress-text" class="fw-semibold text-success">
+            {{ viz_data.completed_topics }} / {{ viz_data.total_topics }} topics ({{ viz_data.completion_percent }}%)
+        </span>
+    </div>
+    <div class="progress" style="height:10px;">
+        <div id="syllabus-progress-bar" class="progress-bar bg-success" role="progressbar" style="width: {{ viz_data.completion_percent }}%;" aria-valuenow="{{ viz_data.completion_percent }}" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Visual Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="border rounded-3 p-3 bg-white h-100">
+            <h3 class="h6 mb-2"><i class="fa-solid fa-chart-pie text-primary me-1"></i> Subject Topic Distribution</h3>
+            <canvas id="syllabusTopicsChart" height="180"></canvas>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="border rounded-3 p-3 bg-white h-100">
+            <h3 class="h6 mb-2"><i class="fa-solid fa-clock text-warning me-1"></i> Study Hours per Subject</h3>
+            <canvas id="syllabusHoursChart" height="180"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Search & View Mode Controls -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="input-group input-group-sm" style="max-width:340px;">
+        <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+        <input type="text" id="syllabus-topic-search" class="form-control" placeholder="Filter topics, chapters, or objectives...">
+    </div>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Syllabus view mode">
+        <button type="button" class="btn btn-primary" id="btn-view-roadmap"><i class="fa-solid fa-diagram-project me-1"></i> Visual Roadmap</button>
+        <button type="button" class="btn btn-outline-primary" id="btn-view-accordion"><i class="fa-solid fa-list me-1"></i> Compact List</button>
+    </div>
+</div>
+
+<!-- 1. Visual Roadmap View -->
+<div id="syllabus-roadmap-view" class="d-grid gap-4">
+    {% for subject, chapters in grouped_subjects %}
+    <div class="border rounded-4 p-3 p-md-4 bg-white shadow-sm syllabus-subject-block">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge text-bg-primary rounded-pill px-3 py-2">{{ forloop.counter }}</span>
+                <h3 class="h5 mb-0 text-navy">{{ subject.name }}</h3>
+            </div>
+            <span class="amb-badge-soft">{{ chapters|length }} Chapter(s)</span>
+        </div>
+
+        <div class="ps-2 ps-md-3 border-start border-3 border-primary-subtle d-grid gap-3">
+            {% for chapter in chapters %}
+            <div class="bg-light rounded-3 p-3 syllabus-chapter-block">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h4 class="h6 text-primary mb-0">Chapter {{ chapter.chapter_number }}: {{ chapter.title }}</h4>
+                    <span class="badge text-bg-light border">{{ chapter.topics.count }} Topic(s)</span>
+                </div>
+                {% if chapter.description %}
+                <p class="small text-muted mb-2">{{ chapter.description }}</p>
+                {% endif %}
+
+                <div class="row g-2">
+                    {% for topic in chapter.topics.all %}
+                    <div class="col-md-6 syllabus-topic-card" data-search="{{ subject.name|lower }} {{ chapter.title|lower }} {{ topic.title|lower }} {{ topic.description|lower }} {{ topic.learning_objectives|lower }}">
+                        <div class="bg-white border rounded-3 p-3 h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <div class="d-flex align-items-start gap-2">
+                                        {% if can_track_progress %}
+                                        <input type="checkbox"
+                                               class="form-check-input mt-1 syllabus-progress-chk"
+                                               data-toggle-url="{% url 'students:toggle_topic_progress' course.id topic.id %}"
+                                               {% if topic.id in completed_topic_ids %}checked{% endif %}
+                                               aria-label="Mark {{ topic.title }} completed">
+                                        {% else %}
+                                        <i class="fa-solid fa-circle-dot text-primary mt-1" style="font-size:0.75rem;"></i>
+                                        {% endif %}
+                                        <strong class="small">{{ topic.title }}</strong>
+                                    </div>
+                                    {% if topic.estimated_hours %}
+                                    <span class="badge text-bg-warning text-dark flex-shrink-0">{{ topic.estimated_hours }}h</span>
+                                    {% endif %}
+                                </div>
+                                {% if topic.description %}
+                                <p class="small text-muted mb-1">{{ topic.description }}</p>
+                                {% endif %}
+                            </div>
+                            {% if topic.learning_objectives %}
+                            <div class="small text-success mt-1 pt-1 border-top">
+                                <i class="fa-solid fa-bullseye me-1"></i><strong>Goal:</strong> {{ topic.learning_objectives }}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="col-12 small text-muted">Topics are being updated.</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- 2. Compact Accordion View -->
+<div id="syllabus-accordion-view" class="accordion d-none">
+    {% for subject, chapters in grouped_subjects %}
+    <div class="accordion-item mb-2 border rounded-3 overflow-hidden">
+        <h3 class="accordion-header">
+            <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#acc-subj-{{ subject.id }}">
+                {{ subject.name }} <span class="badge text-bg-light border ms-2">{{ chapters|length }} Chapter(s)</span>
+            </button>
+        </h3>
+        <div id="acc-subj-{{ subject.id }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}">
+            <div class="accordion-body">
+                {% for chapter in chapters %}
+                <div class="mb-3">
+                    <h4 class="h6 text-primary mb-1">Chapter {{ chapter.chapter_number }}: {{ chapter.title }}</h4>
+                    <ul class="list-group list-group-flush">
+                        {% for topic in chapter.topics.all %}
+                        <li class="list-group-item px-0 py-2 small">
+                            <div class="d-flex justify-content-between">
+                                <strong>{{ topic.title }}</strong>
+                                {% if topic.estimated_hours %}<span class="badge text-bg-light border">{{ topic.estimated_hours }} hrs</span>{% endif %}
+                            </div>
+                            {% if topic.description %}<div class="text-muted">{{ topic.description }}</div>{% endif %}
+                            {% if topic.learning_objectives %}<div class="text-success"><i class="fa-solid fa-bullseye me-1"></i>{{ topic.learning_objectives }}</div>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{{ viz_data|json_script:"amb-syllabus-viz-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const vizEl = document.getElementById("amb-syllabus-viz-data");
+    if (vizEl && window.Chart) {
+        const viz = JSON.parse(vizEl.textContent);
+        const palette = ["#2563EB", "#F59E0B", "#10B981", "#101D3A", "#8B5CF6", "#EC4899"];
+        new Chart(document.getElementById("syllabusTopicsChart"), {
+            type: "doughnut",
+            data: {
+                labels: viz.subject_labels,
+                datasets: [{ data: viz.subject_topic_counts, backgroundColor: palette }]
+            },
+            options: { plugins: { legend: { position: "bottom" } } }
+        });
+        new Chart(document.getElementById("syllabusHoursChart"), {
+            type: "bar",
+            data: {
+                labels: viz.subject_labels,
+                datasets: [{ label: "Est. Hours", data: viz.subject_hours, backgroundColor: "#2563EB" }]
+            },
+            options: { indexAxis: "y", plugins: { legend: { display: false } } }
+        });
+    }
+
+    // View mode toggle
+    const roadmapView = document.getElementById("syllabus-roadmap-view");
+    const accView = document.getElementById("syllabus-accordion-view");
+    const btnRoadmap = document.getElementById("btn-view-roadmap");
+    const btnAcc = document.getElementById("btn-view-accordion");
+    if (btnRoadmap && btnAcc) {
+        btnRoadmap.addEventListener("click", () => {
+            roadmapView.classList.remove("d-none");
+            accView.classList.add("d-none");
+            btnRoadmap.className = "btn btn-primary";
+            btnAcc.className = "btn btn-outline-primary";
+        });
+        btnAcc.addEventListener("click", () => {
+            accView.classList.remove("d-none");
+            roadmapView.classList.add("d-none");
+            btnAcc.className = "btn btn-primary";
+            btnRoadmap.className = "btn btn-outline-primary";
+        });
+    }
+
+    // Live topic search filter
+    const searchInput = document.getElementById("syllabus-topic-search");
+    if (searchInput) {
+        searchInput.addEventListener("input", () => {
+            const q = searchInput.value.trim().toLowerCase();
+            document.querySelectorAll(".syllabus-topic-card").forEach((card) => {
+                const text = card.dataset.search || "";
+                card.classList.toggle("d-none", Boolean(q && !text.includes(q)));
+            });
+        });
+    }
+
+    // Student completion progress toggle
+    const csrfInput = document.querySelector("[name=csrfmiddlewaretoken]");
+    document.querySelectorAll(".syllabus-progress-chk").forEach((chk) => {
+        chk.addEventListener("change", async () => {
+            const url = chk.dataset.toggleUrl;
+            const csrfToken = csrfInput ? csrfInput.value : "";
+            const resp = await fetch(url, {
+                method: "POST",
+                headers: { "X-CSRFToken": csrfToken }
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                const bar = document.getElementById("syllabus-progress-bar");
+                const txt = document.getElementById("syllabus-progress-text");
+                if (bar) {
+                    bar.style.width = `${data.percent}%`;
+                    bar.setAttribute("aria-valuenow", data.percent);
+                }
+                if (txt) {
+                    txt.textContent = `${data.completed_count} / ${data.total_topics} topics (${data.percent}%)`;
+                }
+            }
+        });
+    });
+});
+</script>
+{% else %}
+<p class="text-muted small mb-0">Syllabus chapters are being populated for this version.</p>
+{% endif %}

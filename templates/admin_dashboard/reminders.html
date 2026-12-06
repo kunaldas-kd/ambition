@@ -1,0 +1,122 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Automated Next-Day Class Reminders | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Automated Next-Day Class Reminders</h1>
+        <p class="text-muted small mb-0">Timezone: Asia/Kolkata (IST) &bull; Duplicate prevention &amp; delivery audit enabled.</p>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="run_now">
+        <button type="submit" class="btn btn-amb-gold btn-sm">
+            <i class="fa-solid fa-play me-1"></i> Trigger Next-Day Reminders Now
+        </button>
+    </form>
+</div>
+
+<!-- Channel Provider Status Notice -->
+<div class="alert alert-primary small mb-3">
+    <i class="fa-solid fa-envelope-circle-check me-1"></i>
+    <strong>AMBITION Sender Email:</strong> <code>{{ active_sender_email }}</code>
+    — used as the sender &amp; reply-to address for class reminders and student notifications.
+</div>
+
+<div class="amb-card p-3 mb-4">
+    <h2 class="h6 mb-2">Provider Configuration Status</h2>
+    <div class="row g-2 small">
+        {% for ch, info in channel_status.items %}
+        <div class="col-md-3">
+            <div class="border rounded-3 p-2">
+                <strong class="text-uppercase">{{ ch }}</strong>:
+                <span class="{% if info.configured %}text-success{% else %}text-warning{% endif %} fw-semibold">{{ info.mode }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="amb-card p-4 mb-4">
+            <h2 class="h5 mb-3">Global Reminder Schedule</h2>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_settings">
+                {{ setting_form.as_p }}
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Reminder Schedule</button>
+            </form>
+        </div>
+
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if editing_template %}Edit Reminder Template{% else %}Configure Reminder Template{% endif %}</h2>
+            <form method="post" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_template">
+                {% if editing_template %}<input type="hidden" name="template_id" value="{{ editing_template.id }}">{% endif %}
+                {{ template_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-navy btn-sm">{% if editing_template %}Update Template{% else %}Save Template{% endif %}</button>
+                    {% if editing_template %}<a href="{% url 'dashboard:reminders' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+            {% if templates %}
+            <div class="border-top pt-3 small">
+                <div class="fw-semibold text-muted mb-1">Existing Templates</div>
+                {% for tpl in templates %}
+                <div class="d-flex justify-content-between align-items-center py-1 border-top">
+                    <span><strong>{{ tpl.name }}</strong> ({{ tpl.get_channel_display }})</span>
+                    <span class="d-flex gap-1">
+                        <a href="?edit_template={{ tpl.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_template"><input type="hidden" name="template_id" value="{{ tpl.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="amb-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Reminder Delivery Logs</h2>
+                <form method="get" class="d-flex gap-2">
+                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">All Statuses</option>
+                        {% for val, label in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Student</th><th>Session</th><th>Channel</th><th>Status</th><th>Provider Info</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for log in page_obj %}
+                        <tr>
+                            <td><strong>{{ log.recipient_user.display_name }}</strong><br><span class="text-muted">To: {{ log.recipient_address }}</span>{% if log.sender_email %}<br><span class="text-muted">From: {{ log.sender_email }}</span>{% endif %}</td>
+                            <td>{% if log.class_session %}{{ log.class_session.subject_display }} ({{ log.class_session.session_date|date:"d M" }}){% else %}-{% endif %}</td>
+                            <td>{{ log.get_channel_display }}</td>
+                            <td>
+                                <span class="badge {% if log.status == 'sent' %}text-bg-success{% elif log.status == 'simulated' %}text-bg-warning text-dark{% elif log.status == 'failed' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">
+                                    {{ log.get_status_display }}
+                                </span>
+                            </td>
+                            <td>{{ log.provider_name }}<br><span class="text-muted">{{ log.error_message|truncatechars:45 }}</span></td>
+                            <td>
+                                {% if log.status == 'failed' %}
+                                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry_failed"><input type="hidden" name="log_id" value="{{ log.id }}"><button type="submit" class="btn btn-outline-primary btn-sm">Retry</button></form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-3">No reminder logs recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}

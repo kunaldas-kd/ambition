@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Admin Registration | AMBITION Government Job Academy{% endblock %}
+{% block content %}
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-10 col-lg-8">
+                <div class="amb-card p-4 p-md-5 border-top border-4 border-warning">
+                    <span class="amb-badge-gold mb-2"><i class="fa-solid fa-shield-halved"></i> AMBITION Setup &amp; Admin Registration</span>
+                    <h1 class="h3 mb-1">Register AMBITION Administrator &amp; Institute Details</h1>
+                    <p class="text-muted small mb-4">
+                        Exclusively for <strong>{{ site_settings.institute_name }}</strong>. Upload the official AMBITION logo and enter contact details. Your registered admin email will be used as AMBITION's sender and reply-to address for reminders, campaigns, and notifications.
+                    </p>
+
+                    {% include "accounts/_portal_mismatch_alert.html" %}
+
+                    {% if registration_closed %}
+                    <div class="alert alert-warning small" role="alert">
+                        <i class="fa-solid fa-lock me-1"></i>
+                        <strong>Admin Registration Closed:</strong> The institute administrator is already registered. Please sign in using the <a href="{% url 'accounts:admin_login' %}" class="fw-semibold">Admin Login</a> portal.
+                    </div>
+                    {% elif not portal_mismatch_error %}
+                    <form method="post" enctype="multipart/form-data" novalidate data-loading-submit>
+                        {% csrf_token %}
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="{{ form.full_name.id_for_label }}" class="form-label fw-semibold">Admin Full Name *</label>
+                                {{ form.full_name }}
+                                {% if form.full_name.errors %}<div class="text-danger small mt-1">{{ form.full_name.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.mobile_number.id_for_label }}" class="form-label fw-semibold">Official Phone / Mobile *</label>
+                                {{ form.mobile_number }}
+                                {% if form.mobile_number.errors %}<div class="text-danger small mt-1">{{ form.mobile_number.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.email.id_for_label }}" class="form-label fw-semibold">AMBITION Admin &amp; Sender Email *</label>
+                                {{ form.email }}
+                                <div class="form-text small">{{ form.email.help_text }}</div>
+                                {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.whatsapp_number.id_for_label }}" class="form-label fw-semibold">Official WhatsApp Number</label>
+                                {{ form.whatsapp_number }}
+                                <div class="form-text small">{{ form.whatsapp_number.help_text }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.location_label.id_for_label }}" class="form-label fw-semibold">AMBITION Center Address</label>
+                                {{ form.location_label }}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.logo.id_for_label }}" class="form-label fw-semibold">Official AMBITION Logo</label>
+                                {{ form.logo }}
+                                <div class="form-text small">{{ form.logo.help_text }}</div>
+                                {% if form.logo.errors %}<div class="text-danger small mt-1">{{ form.logo.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-12">
+                                <label for="{{ form.about_summary.id_for_label }}" class="form-label fw-semibold">About AMBITION Summary</label>
+                                {{ form.about_summary }}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.password.id_for_label }}" class="form-label fw-semibold">Password *</label>
+                                {{ form.password }}
+                                {% if form.password.errors %}<div class="text-danger small mt-1">{{ form.password.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label for="{{ form.confirm_password.id_for_label }}" class="form-label fw-semibold">Confirm Password *</label>
+                                {{ form.confirm_password }}
+                                {% if form.confirm_password.errors %}<div class="text-danger small mt-1">{{ form.confirm_password.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-12">
+                                <label for="{{ form.registration_code.id_for_label }}" class="form-label fw-semibold">Admin Invite Code</label>
+                                {{ form.registration_code }}
+                                <div class="form-text small">{{ form.registration_code.help_text }}</div>
+                                {% if form.registration_code.errors %}<div class="text-danger small mt-1">{{ form.registration_code.errors|striptags }}</div>{% endif %}
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    {{ form.privacy_acknowledged }}
+                                    <label class="form-check-label small" for="{{ form.privacy_acknowledged.id_for_label }}">
+                                        {{ form.privacy_acknowledged.label }}
+                                    </label>
+                                </div>
+                                {% if form.privacy_acknowledged.errors %}<div class="text-danger small mt-1">{{ form.privacy_acknowledged.errors|striptags }}</div>{% endif %}
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-amb-navy w-100 mt-4 py-2">Register AMBITION Admin &amp; Save Details</button>
+                    </form>
+                    {% endif %}
+
+                    <hr class="my-4">
+                    <p class="text-center small text-muted mb-0">
+                        Already an AMBITION administrator? <a href="{% url 'accounts:admin_login' %}" class="fw-semibold">Sign in to Admin Portal</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

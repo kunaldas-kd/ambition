@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ course.title }} | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge text-bg-warning text-dark mb-2">{{ course.category.name }}</span>
+                <h1 class="h2 mb-1">{{ course.title }}</h1>
+                <p class="text-white-50 mb-0">
+                    Duration: {{ course.duration }} &bull; Mode: {{ course.get_learning_mode_display }}
+                    {% if course.show_fee_publicly and course.fee %} &bull; Fee: INR {{ course.fee }}{% endif %}
+                </p>
+            </div>
+            <a href="{% url 'admissions:admission' %}?course={{ course.slug }}" class="btn btn-amb-gold btn-lg">
+                Enquire for This Course
+            </a>
+        </div>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <div class="amb-card p-4 mb-4">
+                    <h2 class="h4 mb-3">Course Overview</h2>
+                    <p class="mb-0">{{ course.description }}</p>
+                </div>
+
+                <!-- Digital Course-Wise Syllabus -->
+                <div class="amb-card p-4 mb-4" id="digital-syllabus">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <span class="amb-badge-soft mb-1"><i class="fa-solid fa-leaf"></i> Paperless Digital Syllabus</span>
+                            <h2 class="h4 mb-0">Course-Wise Syllabus</h2>
+                        </div>
+                        {% if selected_syllabus and selected_syllabus.syllabus_pdf %}
+                        <a href="{% url 'courses:syllabus_pdf_download' selected_syllabus.id %}" class="btn btn-amb-primary btn-sm">
+                            <i class="fa-solid fa-file-pdf me-1"></i> Download Syllabus PDF ({{ selected_syllabus.version_label }})
+                        </a>
+                        {% endif %}
+                    </div>
+
+                    {% if published_versions %}
+                    <div class="d-flex flex-wrap align-items-center justify-content-between bg-light rounded-3 p-3 mb-3 gap-2">
+                        <div class="small">
+                            <strong>Version:</strong> {{ selected_syllabus.version_label }}
+                            {% if selected_syllabus.status == 'archived' %}
+                                <span class="badge text-bg-secondary ms-1">Archived Version</span>
+                            {% else %}
+                                <span class="badge text-bg-success ms-1">Latest Published</span>
+                            {% endif %}
+                            <span class="text-muted ms-2">Last updated: {{ selected_syllabus.updated_at|date:"d M Y" }}</span>
+                        </div>
+                        <form method="get" class="d-flex align-items-center gap-2">
+                            <label for="ver-select" class="small text-muted mb-0">Switch Version:</label>
+                            <select id="ver-select" name="version" class="form-select form-select-sm" onchange="this.form.submit()">
+                                {% for v in published_versions %}
+                                <option value="{{ v.version_label }}" {% if selected_syllabus.id == v.id %}selected{% endif %}>
+                                    {{ v.version_label }} ({{ v.get_status_display }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </div>
+
+                    {% if selected_syllabus.summary %}
+                    <p class="small text-muted mb-3">{{ selected_syllabus.summary }}</p>
+                    {% endif %}
+
+                    {% include "courses/_syllabus_pdf_viewer.html" with syllabus_ver=selected_syllabus %}
+
+                    {% else %}
+                    <p class="text-muted small mb-0">Syllabus PDF has not been published for this course yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="amb-card p-4 mb-4">
+                    <h3 class="h5 mb-3">Active Batches</h3>
+                    {% if batches %}
+                    <div class="d-grid gap-2">
+                        {% for batch in batches %}
+                        <div class="border rounded-3 p-3">
+                            <div class="fw-semibold small">{{ batch.name }}</div>
+                            <div class="small text-muted">{{ batch.timing_label }}</div>
+                            <div class="small text-muted">Starts: {{ batch.start_date|date:"d M Y" }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">Contact admission desk for upcoming batch dates.</p>
+                    {% endif %}
+                </div>
+
+                <div class="amb-card p-4 mb-4">
+                    <h3 class="h5 mb-3">Public Study Materials</h3>
+                    {% if public_materials %}
+                    <div class="d-grid gap-2">
+                        {% for mat in public_materials %}
+                        <a href="{% url 'materials:download' mat.id %}" class="btn btn-outline-primary btn-sm text-start d-flex justify-content-between align-items-center">
+                            <span class="text-truncate">{{ mat.title }}</span>
+                            <i class="fa-solid fa-download"></i>
+                        </a>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="small text-muted mb-0">Enrolled students access additional notes inside the Student Portal.</p>
+                    {% endif %}
+                </div>
+
+                {% if faculty_members %}
+                <div class="amb-card p-4">
+                    <h3 class="h5 mb-3">Course Faculty</h3>
+                    {% for f in faculty_members %}
+                    <div class="mb-2 pb-2 border-bottom">
+                        <div class="fw-semibold small">{{ f.name }}</div>
+                        <div class="small text-muted">{{ f.subject }} &bull; {{ f.qualification }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

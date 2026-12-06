@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Page Not Found | AMBITION{% endblock %}
+{% block content %}
+<section class="py-5 text-center">
+    <div class="container py-5">
+        <span class="amb-badge-gold mb-3"><i class="fa-solid fa-compass"></i> 404 — Page Not Found</span>
+        <h1 class="display-5 mb-3">We could not find that page</h1>
+        <p class="text-muted mx-auto mb-4" style="max-width:520px;">
+            The link you followed may be outdated or moved. Explore our courses, digital syllabi, or submit an admission enquiry below.
+        </p>
+        <div class="d-flex justify-content-center flex-wrap gap-2">
+            <a href="{% url 'core:home' %}" class="btn btn-amb-primary">Return Home</a>
+            <a href="{% url 'courses:list' %}" class="btn btn-outline-primary">Browse Courses</a>
+            <a href="{% url 'admissions:admission' %}" class="btn btn-amb-gold">Admission Enquiry</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

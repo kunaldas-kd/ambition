@@ -1,0 +1,165 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Student Attendance Register | Admin Console{% endblock %}
+{% block admin_content %}
+<h1 class="h3 mb-3">Student Attendance Register</h1>
+
+<div class="row g-3 mb-4">
+    <div class="col-4">
+        <div class="amb-stat-card green">
+            <div class="small text-muted">Present ({{ selected_date|date:"d M Y" }})</div>
+            <div class="h4 mb-0">{{ date_present }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="amb-stat-card gold">
+            <div class="small text-muted">Late</div>
+            <div class="h4 mb-0">{{ date_late }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="amb-stat-card">
+            <div class="small text-muted">Absent</div>
+            <div class="h4 mb-0 text-danger">{{ date_absent }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Batch & Date Selector -->
+<form method="get" class="amb-card p-3 mb-4 row g-2 align-items-end">
+    <div class="col-md-5">
+        <label class="form-label small fw-semibold mb-1">Batch</label>
+        <select name="batch" class="form-select form-select-sm">
+            {% for b in batches %}
+            <option value="{{ b.id }}" {% if selected_batch and selected_batch.id == b.id %}selected{% endif %}>{{ b.name }} ({{ b.course.title }})</option>
+            {% empty %}
+            <option value="">No Active Batches Found</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Attendance Date</label>
+        <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Status Filter</label>
+        <select name="status" class="form-select form-select-sm">
+            <option value="">All Statuses</option>
+            {% for val, lbl in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-amb-primary btn-sm w-100">Load Register</button>
+    </div>
+</form>
+
+<div class="row g-4">
+    <!-- Mark Attendance Form -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">
+                    Mark Attendance {% if selected_batch %}&mdash; {{ selected_batch.name }}{% endif %}
+                </h2>
+                {% if student_rows %}
+                <button type="button" class="btn btn-outline-success btn-sm" id="btnMarkAllPresent">Mark All Present</button>
+                {% endif %}
+            </div>
+
+            {% if selected_batch and student_rows %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="batch_id" value="{{ selected_batch.id }}">
+                <input type="hidden" name="attendance_date" value="{{ selected_date|date:'Y-m-d' }}">
+
+                {% if batch_sessions %}
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold mb-1">Class Session on {{ selected_date|date:"d M Y" }} (Optional)</label>
+                    <select name="session_id" class="form-select form-select-sm">
+                        <option value="">General Daily Attendance</option>
+                        {% for s in batch_sessions %}<option value="{{ s.id }}">{{ s.time_range_display }} &mdash; {{ s.topic }}</option>{% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle small">
+                        <thead><tr><th>Student</th><th>Status</th><th>Remarks</th></tr></thead>
+                        <tbody>
+                            {% for row in student_rows %}
+                            <tr>
+                                <td>
+                                    <strong>{{ row.student.full_name }}</strong><br>
+                                    <span class="text-muted">{{ row.student.student_code }}</span>
+                                    {% if row.is_marked %}<span class="badge text-bg-light border ms-1">Saved</span>{% endif %}
+                                </td>
+                                <td>
+                                    <select name="status_{{ row.student.id }}" class="form-select form-select-sm js-att-status">
+                                        {% for val, lbl in status_choices %}
+                                        <option value="{{ val }}" {% if row.status == val %}selected{% endif %}>{{ lbl }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" name="remarks_{{ row.student.id }}" value="{{ row.remarks }}" class="form-control form-control-sm" placeholder="Optional note">
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <button type="submit" class="btn btn-amb-primary btn-sm w-100 mt-2">Save Attendance Register</button>
+            </form>
+            {% elif selected_batch %}
+            <p class="small text-muted mb-0">No active students are enrolled in <strong>{{ selected_batch.name }}</strong> yet.</p>
+            {% else %}
+            <p class="small text-muted mb-0">Create an active batch first to record attendance.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Attendance History Table -->
+    <div class="col-lg-6">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Attendance History</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead><tr><th>Date</th><th>Student</th><th>Batch</th><th>Status</th><th>Marked By</th></tr></thead>
+                    <tbody>
+                        {% for a in page_obj %}
+                        <tr>
+                            <td>{{ a.attendance_date|date:"d M Y" }}</td>
+                            <td><strong>{{ a.student.full_name }}</strong><br><span class="text-muted">{{ a.student.student_code }}</span></td>
+                            <td>{{ a.batch.code }}</td>
+                            <td>
+                                <span class="badge {% if a.status == 'present' %}text-bg-success{% elif a.status == 'absent' %}text-bg-danger{% elif a.status == 'late' %}text-bg-warning text-dark{% else %}text-bg-secondary{% endif %}">
+                                    {{ a.get_status_display }}
+                                </span>
+                                {% if a.remarks %}<div class="text-muted">{{ a.remarks }}</div>{% endif %}
+                            </td>
+                            <td class="text-muted">{{ a.marked_by.display_name|default:"System" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-muted text-center py-3">No attendance records recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const btn = document.getElementById("btnMarkAllPresent");
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".js-att-status").forEach((sel) => {
+            sel.value = "present";
+        });
+    });
+});
+</script>
+{% endblock %}

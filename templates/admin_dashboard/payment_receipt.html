@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Receipt {{ payment.receipt_number }} | AMBITION{% endblock %}
+{% block content %}
+<section class="py-5">
+    <div class="container">
+        <div class="amb-card p-4 p-md-5 mx-auto" style="max-width:700px;">
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div class="d-flex align-items-center gap-3">
+                    {% if site_settings.has_logo %}
+                    <img src="{{ site_settings.logo.url }}" alt="{{ site_settings.institute_name }}" style="height:48px; width:auto; object-fit:contain;">
+                    {% endif %}
+                    <div>
+                        <h1 class="h4 mb-1">{{ site_settings.institute_name }}</h1>
+                        <div class="small text-muted">{{ site_settings.location_label }}</div>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span class="badge text-bg-primary">FEE RECEIPT</span>
+                    <div class="fw-bold mt-1">{{ payment.receipt_number }}</div>
+                </div>
+            </div>
+            <hr>
+            <div class="row g-3 small mb-4">
+                <div class="col-6"><strong>Student:</strong> {{ payment.student.full_name }} ({{ payment.student.student_code }})</div>
+                <div class="col-6"><strong>Date:</strong> {{ payment.payment_date|date:"d M Y" }}</div>
+                <div class="col-6"><strong>Course:</strong> {{ payment.course_display }}</div>
+                <div class="col-6"><strong>Fee Plan:</strong> {{ payment.get_payment_plan_display }}</div>
+                {% if payment.coverage_label %}
+                <div class="col-12"><strong>Months / Period Covered:</strong> <span class="badge text-bg-primary">{{ payment.coverage_label }}</span></div>
+                {% endif %}
+                <div class="col-6"><strong>Mode &amp; Method:</strong> {{ payment.collection_mode }} &mdash; {{ payment.get_payment_method_display }}</div>
+                <div class="col-6"><strong>Reference:</strong> {{ payment.payment_reference|default:"-" }}</div>
+                <div class="col-6"><strong>Status:</strong> {{ payment.get_status_display }}</div>
+            </div>
+            {% if payment.monthly_entries.all %}
+            <div class="mb-3 small">
+                <strong>Covered Monthly Breakdown:</strong>
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    {% for m in payment.monthly_entries.all %}
+                    <span class="badge text-bg-light border">{{ m.month_label }} ({{ m.get_status_display }})</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            <table class="table table-bordered small">
+                <tr><th>Total Course Fee</th><td class="text-end">INR {{ payment.total_fee }}</td></tr>
+                <tr><th>Amount Paid</th><td class="text-end fw-bold text-success">INR {{ payment.amount_paid }}</td></tr>
+                <tr><th>Pending Balance</th><td class="text-end">INR {{ payment.pending_balance }}</td></tr>
+            </table>
+            <div class="d-flex justify-content-between align-items-center mt-4">
+                <span class="small text-muted">Recorded by: {{ payment.recorded_by.display_name|default:"Institute Desk" }}</span>
+                <div class="d-flex gap-2">
+                    {% if user.is_admin_staff %}
+                    <a href="{% url 'dashboard:payments' %}" class="btn btn-outline-secondary btn-sm">Back to Payments</a>
+                    {% else %}
+                    <a href="{% url 'students:payments' %}" class="btn btn-outline-secondary btn-sm">Back to My Receipts</a>
+                    {% endif %}
+                    <button onclick="window.print()" class="btn btn-amb-primary btn-sm">Print Receipt</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

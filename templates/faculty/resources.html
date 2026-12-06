@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Resources &amp; Test Performance | Faculty Portal{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="h3 mb-1">Educational Resources &amp; Student Performance</h1>
+            <p class="text-white-50 mb-0">Upload study notes for assigned courses and review batch mock test results.</p>
+        </div>
+        <a href="{% url 'faculty:dashboard' %}" class="btn btn-outline-light btn-sm">&larr; Faculty Dashboard</a>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">Upload Course Resource</h2>
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <div class="mb-2"><label class="form-label small fw-semibold">Title *</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Assigned Course *</label>
+                            <select name="course_id" class="form-select form-select-sm" required>
+                                {% for c in courses %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Description</label><textarea name="description" class="form-control form-control-sm" rows="2"></textarea></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Document File (PDF/DOC/PPT/TXT) *</label><input type="file" name="file" class="form-control form-control-sm" required></div>
+                        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_public" id="fac-pub"><label class="form-check-label small" for="fac-pub">Make publicly downloadable</label></div>
+                        <button type="submit" class="btn btn-amb-primary btn-sm">Upload Resource</button>
+                    </form>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="amb-card p-4 mb-4">
+                    <h2 class="h5 mb-3">Course Materials</h2>
+                    {% for m in materials %}
+                    <div class="d-flex justify-content-between align-items-center border-bottom py-2 small">
+                        <span><strong>{{ m.title }}</strong> ({{ m.course.title }})</span>
+                        <a href="{% url 'materials:download' m.id %}" class="btn btn-outline-primary btn-sm">Download</a>
+                    </div>
+                    {% empty %}
+                    <p class="small text-muted mb-0">No materials uploaded yet.</p>
+                    {% endfor %}
+                </div>
+
+                <div class="amb-card p-4">
+                    <h2 class="h5 mb-3">Student Test Performance (Assigned Batches)</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm small mb-0">
+                            <thead><tr><th>Student</th><th>Mock Test</th><th>Marks</th><th>Accuracy</th></tr></thead>
+                            <tbody>
+                                {% for a in attempts %}
+                                <tr>
+                                    <td>{{ a.student.full_name }}</td>
+                                    <td>{{ a.mock_test.title }}</td>
+                                    <td>{{ a.obtained_marks }} / {{ a.mock_test.total_marks }}</td>
+                                    <td>{{ a.accuracy_percent }}%</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-muted text-center">No completed student test attempts yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

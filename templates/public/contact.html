@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Contact Us | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Contact {{ site_settings.institute_name }}</h1>
+        <p class="text-white-50 mb-0">Reach our admission counselling and academic support desk.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="amb-card p-4 h-100">
+                    <h2 class="h4 mb-3">Institute Contact Details</h2>
+                    {% if not site_settings.contact_phone and not site_settings.contact_email %}
+                    <div class="alert alert-info small">
+                        <i class="fa-solid fa-circle-info me-1"></i>
+                        Institute phone and email can be updated in Admin Website Settings or via Admin Registration.
+                    </div>
+                    {% endif %}
+                    <ul class="list-unstyled d-grid gap-3 mb-0">
+                        <li><strong><i class="fa-solid fa-location-dot text-primary me-2"></i>Location:</strong> {{ site_settings.location_label }}</li>
+                        <li><strong><i class="fa-solid fa-phone text-primary me-2"></i>Phone:</strong> {{ site_settings.contact_phone|default:"Not configured yet" }}</li>
+                        <li><strong><i class="fa-solid fa-envelope text-primary me-2"></i>Email:</strong> {{ site_settings.contact_email|default:"Not configured yet" }}</li>
+                        {% if configured_whatsapp_number %}
+                        <li><strong><i class="fa-brands fa-whatsapp text-success me-2"></i>WhatsApp:</strong> <a href="https://wa.me/{{ configured_whatsapp_number }}" target="_blank" rel="noopener">+{{ configured_whatsapp_number }}</a></li>
+                        {% endif %}
+                        <li><strong><i class="fa-solid fa-clock text-primary me-2"></i>Office Hours:</strong> {{ site_settings.office_hours|default:"Not configured yet (to be set by Admin)" }}</li>
+                    </ul>
+                    {% if site_settings.youtube_url or site_settings.telegram_url or site_settings.facebook_url %}
+                    <hr>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if site_settings.youtube_url %}<a href="{{ site_settings.youtube_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm"><i class="fa-brands fa-youtube me-1"></i> YouTube</a>{% endif %}
+                        {% if site_settings.telegram_url %}<a href="{{ site_settings.telegram_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="fa-brands fa-telegram me-1"></i> Telegram</a>{% endif %}
+                        {% if site_settings.facebook_url %}<a href="{{ site_settings.facebook_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm"><i class="fa-brands fa-facebook me-1"></i> Facebook</a>{% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="amb-card p-4 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h2 class="h4 mb-3">Send an Admission Enquiry</h2>
+                        <p class="text-muted small">
+                            Use our validated online admission enquiry form to record your course interest directly in our system and optionally open a prefilled WhatsApp draft.
+                        </p>
+                    </div>
+                    <div>
+                        <a href="{% url 'admissions:admission' %}" class="btn btn-amb-primary">Open Admission Enquiry Form</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

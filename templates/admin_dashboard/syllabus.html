@@ -1,0 +1,121 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Syllabus PDF Management | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Course-Wise Syllabus PDF Management</h1>
+        <p class="text-muted small mb-0">Upload official syllabus PDFs for each course. Students view the published PDF directly.</p>
+    </div>
+    <form method="get" class="d-flex gap-2">
+        <select name="course" class="form-select form-select-sm" onchange="this.form.submit()">
+            {% for c in courses %}<option value="{{ c.id }}" {% if selected_course.id == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-2">
+                {% if editing_version %}Edit Syllabus PDF ({{ editing_version.version_label }}){% else %}Upload Syllabus PDF{% endif %}
+            </h2>
+            <p class="text-muted small mb-3">Upload a PDF file (max 10 MB) and set status to Published so students can view and download it.</p>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_version">
+                {% if editing_version %}<input type="hidden" name="version_id" value="{{ editing_version.id }}">{% endif %}
+                {{ version_form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">
+                        {% if editing_version %}Update Syllabus PDF{% else %}Upload Syllabus PDF{% endif %}
+                    </button>
+                    {% if editing_version %}
+                    <a href="?course={{ selected_course.id }}&version={{ editing_version.id }}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        {% if selected_course %}
+        <div class="amb-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 class="h5 mb-0">Uploaded Syllabus PDFs: {{ selected_course.title }}</h2>
+                <div class="d-flex flex-wrap gap-1">
+                    {% for v in versions %}
+                    <a href="?course={{ selected_course.id }}&version={{ v.id }}" class="btn btn-sm {% if selected_version.id == v.id %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                        {{ v.version_label }} ({{ v.get_status_display }})
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if selected_version %}
+            <div class="bg-light rounded-3 p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <div>
+                    <strong>{{ selected_version.title }}</strong> &bull; Status: <strong>{{ selected_version.get_status_display }}</strong> &bull;
+                    Updated: {{ selected_version.updated_at|date:"d M Y H:i" }}
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                    <a href="?course={{ selected_course.id }}&version={{ selected_version.id }}&edit_version={{ selected_version.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                    <form method="post" class="d-flex gap-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="set_version_status">
+                        <input type="hidden" name="version_id" value="{{ selected_version.id }}">
+                        <button type="submit" name="status" value="published" class="btn btn-success btn-sm">Publish</button>
+                        <button type="submit" name="status" value="archived" class="btn btn-secondary btn-sm">Archive</button>
+                    </form>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_version">
+                        <input type="hidden" name="version_id" value="{{ selected_version.id }}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Del</button>
+                    </form>
+                </div>
+            </div>
+
+            {% if selected_version.summary %}
+            <p class="small text-muted mb-3">{{ selected_version.summary }}</p>
+            {% endif %}
+
+            {% include "courses/_syllabus_pdf_viewer.html" with syllabus_ver=selected_version %}
+            {% else %}
+            <p class="small text-muted mb-0">No syllabus PDF uploaded for this course yet.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Course Syllabus PDF Status</h2>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Course</th><th>PDF Versions</th><th>Published Version</th><th>PDF File</th></tr></thead>
+                    <tbody>
+                        {% for row in coverage_rows %}
+                        <tr>
+                            <td class="fw-semibold"><a href="?course={{ row.course.id }}">{{ row.course.title }}</a></td>
+                            <td>{{ row.versions_count }}</td>
+                            <td>
+                                {% if row.published_version %}
+                                <span class="badge text-bg-success">{{ row.published_version.version_label }}</span>
+                                {% else %}
+                                <span class="badge text-bg-secondary">None</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.has_pdf %}
+                                <span class="text-success fw-semibold"><i class="fa-solid fa-file-pdf me-1"></i>Uploaded</span>
+                                {% else %}
+                                <span class="text-muted">Not uploaded</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

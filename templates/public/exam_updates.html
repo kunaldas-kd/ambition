@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Exam Updates | AMBITION{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Official Examination Updates &amp; Notices</h1>
+        <p class="text-white-50 mb-0">Every notice displays its issuing authority, notice date, and official source link for verification.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <form method="get" class="amb-card p-3 mb-4">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="notice-q" class="form-label small fw-semibold">Search Notice</label>
+                    <input id="notice-q" type="text" name="q" value="{{ keyword }}" class="form-control" placeholder="Search exam name or authority...">
+                </div>
+                <div class="col-md-3">
+                    <label for="notice-cat" class="form-label small fw-semibold">Category</label>
+                    <select id="notice-cat" name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.slug }}" {% if selected_category == cat.slug %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="notice-status" class="form-label small fw-semibold">Status</label>
+                    <select id="notice-status" name="status" class="form-select">
+                        <option value="">Active &amp; Recent</option>
+                        <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+                        <option value="expired" {% if selected_status == 'expired' %}selected{% endif %}>Expired</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-amb-primary w-100">Filter</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="d-grid gap-3">
+            {% for notice in notices %}
+            <div class="amb-card p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <span class="amb-badge-soft me-1">{{ notice.exam_name }}</span>
+                        <span class="badge {% if notice.status == 'active' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ notice.get_status_display }}</span>
+                        {% if notice.is_demo %}<span class="badge text-bg-warning text-dark">Sample</span>{% endif %}
+                    </div>
+                    <span class="small text-muted">Published: {{ notice.notice_date|date:"d M Y" }}</span>
+                </div>
+                <h2 class="h5 mb-2">{{ notice.title }}</h2>
+                <p class="small text-muted mb-3">{{ notice.description }}</p>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div>
+                        <strong>Issuing Authority:</strong> {{ notice.issuing_authority }}
+                        {% if notice.deadline %} &bull; <strong>Deadline:</strong> {{ notice.deadline|date:"d M Y" }}{% endif %}
+                    </div>
+                    {% if notice.official_url %}
+                    <a href="{{ notice.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-amb-primary btn-sm">
+                        Open Official Source <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i>
+                    </a>
+                    {% else %}
+                    <span class="text-muted">Official source link not attached</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="amb-card p-4 text-center text-muted">No examination notices match your filter.</div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}
