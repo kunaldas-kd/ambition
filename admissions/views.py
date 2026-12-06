@@ -69,12 +69,13 @@ def admission_view(request):
                 if existing_consent:
                     existing_consent.enquiry = enquiry
                     existing_consent.contact_name = enquiry.student_name
-                    if enquiry.email:
+                    if enquiry.email and not existing_consent.email:
                         existing_consent.email = enquiry.email
-                        existing_consent.allow_email = True
-                    existing_consent.allow_whatsapp = True
-                    existing_consent.opted_out = False
-                    existing_consent.opted_out_at = None
+                    # Respect prior explicit opt-out rather than silently re-subscribing via public form
+                    if not existing_consent.opted_out:
+                        if enquiry.email:
+                            existing_consent.allow_email = True
+                        existing_consent.allow_whatsapp = True
                     existing_consent.save()
                 else:
                     CommunicationConsent.objects.create(

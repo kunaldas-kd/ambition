@@ -28,7 +28,11 @@
                             <td>{{ m.download_count }}</td>
                             <td class="d-flex gap-1">
                                 <a href="?edit={{ m.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                {% if m.is_active and m.has_file %}
                                 <a href="{% url 'materials:download' m.id %}" class="btn btn-outline-secondary btn-sm">File</a>
+                                {% else %}
+                                <span class="badge text-bg-light border align-self-center">Unavailable</span>
+                                {% endif %}
                                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="material_id" value="{{ m.id }}"><button type="submit" class="btn btn-outline-danger btn-sm">Del</button></form>
                             </td>
                         </tr>

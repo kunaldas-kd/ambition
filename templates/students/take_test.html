@@ -9,6 +9,7 @@
                 <div class="small text-muted">Attempt #{{ attempt.id }} &bull; {{ question_rows|length }} Question(s)</div>
             </div>
             <div class="d-flex align-items-center gap-3">
+                <span class="small text-muted d-none" id="save-status-indicator" aria-live="polite"></span>
                 <div class="badge text-bg-dark fs-6 px-3 py-2" id="test-timer" aria-live="polite">
                     <i class="fa-regular fa-clock me-1"></i> <span id="timer-display">--:--</span>
                 </div>
@@ -107,10 +108,12 @@
 document.addEventListener("DOMContentLoaded", () => {
     let remaining = JSON.parse(document.getElementById("amb-remaining-sec").textContent);
     const timerEl = document.getElementById("timer-display");
+    const saveStatusEl = document.getElementById("save-status-indicator");
     const formEl = document.getElementById("mock-test-form");
     const autoFlag = document.getElementById("auto-submit-flag");
     const saveUrl = formEl.dataset.saveUrl;
     const csrfToken = formEl.querySelector("[name=csrfmiddlewaretoken]").value;
+    const expiresAtMs = Date.now() + (Math.max(0, Number(remaining) || 0) * 1000);
 
     function formatTime(sec) {
         const m = Math.floor(sec / 60);
@@ -118,18 +121,27 @@ document.addEventListener("DOMContentLoaded", () => {
         return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    timerEl.textContent = formatTime(remaining);
-    const interval = setInterval(() => {
-        remaining -= 1;
-        if (remaining <= 0) {
+    function tickTimer() {
+        const secsLeft = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+        if (secsLeft <= 0) {
             clearInterval(interval);
             timerEl.textContent = "00:00";
             autoFlag.value = "1";
             formEl.submit();
             return;
         }
+        timerEl.textContent = formatTime(secsLeft);
+    }
+
+    let interval = null;
+    if (remaining <= 0) {
+        timerEl.textContent = "00:00";
+        autoFlag.value = "1";
+        formEl.submit();
+    } else {
         timerEl.textContent = formatTime(remaining);
-    }, 1000);
+        interval = setInterval(tickTimer, 1000);
+    }
 
     function updatePill(qid) {
         const pill = document.getElementById(`nav-pill-${qid}`);
@@ -142,18 +154,32 @@ document.addEventListener("DOMContentLoaded", () => {
         const checked = document.querySelector(`input[name='q_${qid}']:checked`);
         const marked = document.getElementById(`rev-${qid}`).checked;
         updatePill(qid);
-        const resp = await fetch(saveUrl, {
-            method: "POST",
-            headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
-            body: JSON.stringify({
-                question_id: Number(qid),
-                selected_option: checked ? checked.value : "",
-                is_marked_for_review: marked
-            })
-        });
-        const data = await resp.json();
-        if (data.expired && data.redirect) {
-            window.location.href = data.redirect;
+        try {
+            const resp = await fetch(saveUrl, {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
+                body: JSON.stringify({
+                    question_id: Number(qid),
+                    selected_option: checked ? checked.value : "",
+                    is_marked_for_review: marked
+                })
+            });
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            if (saveStatusEl) {
+                saveStatusEl.className = "small text-success";
+                saveStatusEl.textContent = "Saved";
+            }
+            if (data.expired && data.redirect) {
+                window.location.href = data.redirect;
+            }
+        } catch (err) {
+            if (saveStatusEl) {
+                saveStatusEl.className = "small text-danger fw-semibold";
+                saveStatusEl.textContent = "Autosave failed (will submit with form)";
+            }
         }
     }
 

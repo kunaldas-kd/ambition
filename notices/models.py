@@ -1,4 +1,6 @@
 """Exam notices and current affairs models."""
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -105,7 +107,7 @@ class CurrentAffairsArticle(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            base = slugify(self.title)[:200]
+            base = slugify(self.title)[:200] or f"update-{uuid.uuid4().hex[:6]}"
             slug = base
             idx = 1
             while CurrentAffairsArticle.objects.filter(slug=slug).exclude(pk=self.pk).exists():

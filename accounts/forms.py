@@ -62,6 +62,12 @@ class StudentRegistrationForm(forms.Form):
     def clean_mobile_number(self):
         return normalize_indian_mobile(self.cleaned_data["mobile_number"])
 
+    def clean_whatsapp_number(self):
+        val = (self.cleaned_data.get("whatsapp_number") or "").strip()
+        if not val:
+            return ""
+        return normalize_indian_mobile(val)
+
     def clean_password(self):
         pw = self.cleaned_data["password"]
         validate_password(pw)
@@ -144,6 +150,12 @@ class AdminRegistrationForm(forms.Form):
     def clean_mobile_number(self):
         return normalize_indian_mobile(self.cleaned_data["mobile_number"])
 
+    def clean_whatsapp_number(self):
+        val = (self.cleaned_data.get("whatsapp_number") or "").strip()
+        if not val:
+            return ""
+        return normalize_indian_mobile(val)
+
     def clean_password(self):
         pw = self.cleaned_data["password"]
         validate_password(pw)
@@ -182,7 +194,9 @@ class LoginForm(forms.Form):
         email = (cleaned.get("email") or "").strip().lower()
         password = cleaned.get("password") or ""
         if email and password:
-            user = authenticate(self.request, username=email, password=password)
+            matched_user = User.objects.filter(email__iexact=email).first()
+            login_identifier = matched_user.email if matched_user else email
+            user = authenticate(self.request, username=login_identifier, password=password)
             if user is None:
                 raise forms.ValidationError("Invalid email address or password.")
             if not user.is_active:

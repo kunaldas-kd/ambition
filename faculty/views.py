@@ -11,6 +11,7 @@ from academics.services import save_batch_attendance
 from accounts.models import User
 from assessments.models import TestAttempt
 from core.permissions import role_required
+from core.validators import parse_int_id
 from courses.models import Course, Subject
 from materials.models import Material
 from students.models import Enrolment
@@ -46,7 +47,14 @@ def faculty_dashboard_view(request):
     upcoming_sessions = sessions.filter(session_date__gte=today)[:10]
     batch_ids = list(batches.values_list("id", flat=True))
     student_count = Enrolment.objects.filter(batch_id__in=batch_ids, status=Enrolment.Status.ACTIVE).count()
-    course_ids = list(batches.values_list("course_id", flat=True).distinct())
+    if profile:
+        course_ids = list(
+            Course.objects.filter(Q(faculty_members=profile) | Q(batches__faculty=profile, batches__is_archived=False))
+            .values_list("id", flat=True)
+            .distinct()
+        )
+    else:
+        course_ids = list(batches.values_list("course_id", flat=True).distinct())
     materials = Material.objects.filter(course_id__in=course_ids, is_active=True)[:8]
 
     return render(
@@ -82,6 +90,9 @@ def faculty_batch_detail_view(request, batch_id):
     subjects = Subject.objects.filter(course=batch.course)
 
     if request.method == "POST":
+        if batch.is_archived:
+            messages.error(request, "This batch is archived and cannot be modified.")
+            return redirect("faculty:batch_detail", batch_id=batch.id)
         action = request.POST.get("action")
         if action == "mark_attendance":
             count = save_batch_attendance(
@@ -91,47 +102,59 @@ def faculty_batch_detail_view(request, batch_id):
                 marked_by=request.user,
             )
             messages.success(request, f"Attendance saved for {count} student(s) on {attendance_date.strftime('%d %b %Y')}.")
-            return redirect(f"{request.path}?date={attendance_date.isoformat()}")
+            return redirect(f"{request.path}?date={attendance_date.isoformat()}") if raw_att_date else redirect("faculty:batch_detail", batch_id=batch.id)
         if action == "add_session":
-            subject_id = request.POST.get("subject_id")
+            from datetime import time as dt_time
+
+            subject_id = parse_int_id(request.POST.get("subject_id"))
             topic = (request.POST.get("topic") or "").strip()
-            session_date = request.POST.get("session_date")
-            start_time = request.POST.get("start_time")
-            end_time = request.POST.get("end_time")
+            session_date = (request.POST.get("session_date") or "").strip()
+            start_time_raw = (request.POST.get("start_time") or "").strip()
+            end_time_raw = (request.POST.get("end_time") or "").strip()
             location = (request.POST.get("location_or_meeting") or batch.classroom_or_link or "Main Classroom").strip()
             notes = (request.POST.get("notes") or "").strip()
             subject = get_object_or_404(Subject, pk=subject_id, course=batch.course) if subject_id else None
-            if topic and session_date and start_time and end_time:
-                if end_time <= start_time:
+            if topic and session_date and start_time_raw and end_time_raw:
+                try:
+                    parsed_date = dt_date.fromisoformat(session_date)
+                    parsed_start = dt_time.fromisoformat(start_time_raw)
+                    parsed_end = dt_time.fromisoformat(end_time_raw)
+                except ValueError:
+                    messages.error(request, "Invalid date or time format.")
+                    return redirect(f"{request.path}?date={attendance_date.isoformat()}") if raw_att_date else redirect("faculty:batch_detail", batch_id=batch.id)
+                if parsed_end <= parsed_start:
                     messages.error(request, "End time must be after start time.")
                 else:
                     try:
-                        ClassSession.objects.create(
+                        cs = ClassSession(
                             batch=batch,
                             subject=subject,
                             faculty=profile,
                             topic=topic,
-                            session_date=session_date,
-                            start_time=start_time,
-                            end_time=end_time,
+                            session_date=parsed_date,
+                            start_time=parsed_start,
+                            end_time=parsed_end,
                             mode=batch.learning_mode,
                             location_or_meeting=location,
                             notes=notes,
                         )
+                        cs.full_clean()
+                        cs.save()
                         messages.success(request, "Class session added to batch schedule.")
                     except Exception as exc:
                         messages.error(request, f"Could not schedule session: {exc}")
             else:
                 messages.error(request, "Please fill all required session fields.")
         elif action == "update_session_status":
-            session_obj = get_object_or_404(ClassSession, pk=request.POST.get("session_id"), batch=batch)
+            sid = parse_int_id(request.POST.get("session_id"))
+            session_obj = get_object_or_404(ClassSession, pk=sid, batch=batch)
             new_status = request.POST.get("status")
             if new_status in dict(ClassSession.Status.choices):
                 session_obj.status = new_status
                 session_obj.notes = (request.POST.get("notes") or session_obj.notes).strip()
                 session_obj.save()
                 messages.success(request, "Class session updated.")
-        return redirect("faculty:batch_detail", batch_id=batch.id)
+        return redirect(f"{request.path}?date={attendance_date.isoformat()}") if raw_att_date else redirect("faculty:batch_detail", batch_id=batch.id)
 
     att_map = {
         a.student_id: a
@@ -166,11 +189,10 @@ def faculty_batch_detail_view(request, batch_id):
 @require_http_methods(["GET", "POST"])
 def faculty_resources_view(request):
     profile = _get_faculty_profile_or_403(request)
-    batches = Batch.objects.filter(faculty=profile) if profile else Batch.objects.all()
-    course_ids = list(batches.values_list("course_id", flat=True).distinct())
+    batches = Batch.objects.filter(faculty=profile, is_archived=False) if profile else Batch.objects.filter(is_archived=False)
     if profile:
         allowed_courses = Course.objects.filter(
-            Q(faculty_members=profile) | Q(batches__faculty=profile)
+            Q(faculty_members=profile) | Q(batches__faculty=profile, batches__is_archived=False)
         ).distinct()
     else:
         allowed_courses = Course.objects.filter(is_active=True)
@@ -209,7 +231,7 @@ def faculty_resources_view(request):
             messages.error(request, "Title, course, and file are required.")
         return redirect("faculty:resources")
 
-    materials = Material.objects.filter(course_id__in=course_ids, is_active=True).select_related("course")
+    materials = Material.objects.filter(course_id__in=allowed_course_ids, is_active=True).select_related("course")
     # Authorized test performance for assigned batches
     student_ids = Enrolment.objects.filter(batch__in=batches, status=Enrolment.Status.ACTIVE).values_list("student_id", flat=True)
     attempts = TestAttempt.objects.filter(

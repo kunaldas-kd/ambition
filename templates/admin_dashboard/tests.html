@@ -52,7 +52,7 @@
                 <input type="hidden" name="action" value="save_question">
                 <input type="hidden" name="test_id" value="{{ selected_test.id }}">
                 {% if editing_question %}<input type="hidden" name="question_id" value="{{ editing_question.id }}">{% endif %}
-                <div class="row g-2">{{ question_form.as_p }}</div>
+                <div>{{ question_form.as_p }}</div>
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-amb-primary btn-sm">{% if editing_question %}Update Question{% else %}Add Question{% endif %}</button>
                     {% if editing_question %}<a href="?test={{ selected_test.id }}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}

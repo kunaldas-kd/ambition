@@ -158,7 +158,10 @@ def record_multi_month_payment(
         entries.append(entry)
 
     if total_due <= Decimal("0.00"):
-        total_due = monthly_fee * months_count
+        raise ValueError("All selected months are already paid or waived. No pending dues remain for this range.")
+
+    if amount_paid <= Decimal("0.00"):
+        raise ValueError("Amount paid must be greater than zero. Use 'Generate Dues' to create unpaid monthly schedules.")
 
     if months_count >= 12 or (has_advance and months_count > 1):
         plan = PaymentRecord.PaymentPlan.ANNUAL_ADVANCE
@@ -256,8 +259,10 @@ def settle_pending_monthly_dues(
     )
     if months_count == 1:
         coverage = f"{first.month_label} (1 Month)"
-    else:
+    elif plan == PaymentRecord.PaymentPlan.ARREARS_SETTLEMENT:
         coverage = f"{first.month_label} - {last.month_label} ({months_count} Months Arrears)"
+    else:
+        coverage = f"{first.month_label} - {last.month_label} ({months_count} Months)"
 
     enrolment = Enrolment.objects.filter(student=student, course=course).first()
     rec_status = PaymentRecord.Status.PAID if paid_val >= total_due else PaymentRecord.Status.PARTIAL

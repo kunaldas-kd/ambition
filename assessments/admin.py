@@ -15,6 +15,10 @@ class MockTestAdmin(admin.ModelAdmin):
     prepopulated_fields = {"slug": ("title",)}
     inlines = [QuestionInline]
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        form.instance.recalculate_total_marks()
+
 
 @admin.register(TestAttempt)
 class TestAttemptAdmin(admin.ModelAdmin):

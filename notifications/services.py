@@ -54,7 +54,21 @@ def render_reminder_message(channel: str, context: dict[str, str]) -> tuple[str,
         else "AMBITION Class Reminder: {subject_name} Tomorrow ({class_date})"
     )
     body_tpl = template.body_template if template and template.body_template else DEFAULT_CLASS_REMINDER_BODY
-    return subject_tpl.format(**context), body_tpl.format(**context)
+
+    class _SafeDict(dict):
+        def __missing__(self, key):
+            return f"{{{key}}}"
+
+    safe_ctx = _SafeDict(context)
+    try:
+        rendered_subject = subject_tpl.format_map(safe_ctx)
+    except ValueError:
+        rendered_subject = subject_tpl
+    try:
+        rendered_body = body_tpl.format_map(safe_ctx)
+    except ValueError:
+        rendered_body = body_tpl
+    return rendered_subject, rendered_body
 
 
 def _recipient_for_channel(student, pref: NotificationPreference, channel: str) -> str:
@@ -141,7 +155,10 @@ def send_next_day_reminders(target_date: date | None = None, force: bool = False
                     summary["skipped_preference"] += 1
                     continue
 
-                dedup_key = f"reminder:{student.id}:{session.id}:{channel}"
+                dedup_key = (
+                    f"reminder:{student.id}:{session.id}:"
+                    f"{session.session_date.isoformat()}:{session.start_time.strftime('%H%M')}:{channel}"
+                )
                 if NotificationLog.objects.filter(dedup_key=dedup_key).exists():
                     summary["skipped_duplicate"] += 1
                     continue
@@ -214,8 +231,9 @@ def send_next_day_reminders(target_date: date | None = None, force: bool = False
                 else:
                     summary["failed"] += 1
 
-    settings_obj.last_run_date = timezone.localdate()
-    settings_obj.save(update_fields=["last_run_date", "updated_at"])
+    if not force or target_date == timezone.localdate() + timedelta(days=1):
+        settings_obj.last_run_date = timezone.localdate()
+        settings_obj.save(update_fields=["last_run_date", "updated_at"])
     logger.info("Next-day reminder run for %s completed: %s", target_date, summary)
     return summary
 

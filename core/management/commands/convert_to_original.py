@@ -1,6 +1,7 @@
 """Remove all demo/sample records and switch SiteSetting to clean original production state."""
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import ProtectedError
 
 from academics.models import Batch
 from accounts.models import User
@@ -12,6 +13,7 @@ from marketing.models import CommunicationConsent
 from materials.models import Material
 from notices.models import CurrentAffairsArticle, Notice
 from notifications.models import DEFAULT_CLASS_REMINDER_BODY, NotificationTemplate, ReminderSetting
+from payments.models import PaymentRecord
 from results.models import PublishedResult
 from students.models import Enrolment
 
@@ -23,6 +25,9 @@ class Command(BaseCommand):
         with transaction.atomic():
             # Remove demo enrolments, batches, courses, materials, notices, tests, results, FAQs
             demo_courses = Course.objects.filter(is_demo=True)
+            demo_users = User.objects.filter(email__iendswith="@ambition.demo")
+
+            PaymentRecord.objects.filter(course__in=demo_courses).update(course=None)
             Enrolment.objects.filter(course__in=demo_courses).delete()
             Batch.objects.filter(course__in=demo_courses).delete()
             Batch.objects.filter(code="RRB-MORN-01").delete()
@@ -35,13 +40,23 @@ class Command(BaseCommand):
             FacultyProfile.objects.filter(is_demo=True).delete()
             PublishedResult.objects.filter(is_demo=True).delete()
             Testimonial.objects.filter(is_demo=True).delete()
-            demo_courses.delete()
+            for dc in demo_courses:
+                try:
+                    dc.delete()
+                except ProtectedError:
+                    dc.is_active = False
+                    dc.is_published = False
+                    dc.save(update_fields=["is_active", "is_published", "updated_at"])
 
             # Remove @ambition.demo accounts and their consents
-            demo_users = User.objects.filter(email__iendswith="@ambition.demo")
             CommunicationConsent.objects.filter(user__in=demo_users).delete()
             CommunicationConsent.objects.filter(consent_source="demo_seed").delete()
-            demo_users.delete()
+            for du in demo_users:
+                try:
+                    du.delete()
+                except ProtectedError:
+                    du.is_active = False
+                    du.save(update_fields=["is_active", "updated_at"])
 
             # Ensure the 8 core government exam categories exist
             category_specs = [

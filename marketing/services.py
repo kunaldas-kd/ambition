@@ -37,26 +37,35 @@ def resolve_campaign_consents(campaign: MarketingCampaign) -> list[Communication
         qs = qs.filter(enquiry__isnull=False)
     elif seg == MarketingCampaign.AudienceSegment.INTERESTED_ENQUIRIES:
         qs = qs.filter(enquiry__status=Enquiry.Status.INTERESTED)
-    elif seg == MarketingCampaign.AudienceSegment.COURSE_SPECIFIC and campaign.target_course_id:
+    elif seg == MarketingCampaign.AudienceSegment.COURSE_SPECIFIC:
+        if not campaign.target_course_id:
+            return []
         enrolled_user_ids = Enrolment.objects.filter(
             course_id=campaign.target_course_id,
             status=Enrolment.Status.ACTIVE,
+            student__user__is_active=True,
         ).values_list("student__user_id", flat=True)
         qs = qs.filter(
             Q(user_id__in=enrolled_user_ids)
             | Q(enquiry__preferred_course_id=campaign.target_course_id)
-            | Q(user__student_profile__course_interest_id=campaign.target_course_id)
+            | Q(user__student_profile__course_interest_id=campaign.target_course_id, user__is_active=True)
         )
-    elif seg == MarketingCampaign.AudienceSegment.SELECTED_BATCH and campaign.target_batch_id:
+    elif seg == MarketingCampaign.AudienceSegment.SELECTED_BATCH:
+        if not campaign.target_batch_id:
+            return []
         batch_user_ids = Enrolment.objects.filter(
             batch_id=campaign.target_batch_id,
             status=Enrolment.Status.ACTIVE,
+            student__user__is_active=True,
         ).values_list("student__user_id", flat=True)
         qs = qs.filter(user_id__in=batch_user_ids)
-    elif seg == MarketingCampaign.AudienceSegment.EXAM_INTEREST and campaign.target_exam_keyword:
-        kw = campaign.target_exam_keyword.strip()
+    elif seg == MarketingCampaign.AudienceSegment.EXAM_INTEREST:
+        kw = (campaign.target_exam_keyword or "").strip()
+        if not kw:
+            return []
         qs = qs.filter(
             Q(enquiry__interested_exam__icontains=kw)
+            | Q(enquiry__preferred_course__title__icontains=kw)
             | Q(user__student_profile__course_interest__category__name__icontains=kw)
             | Q(user__student_profile__course_interest__title__icontains=kw)
         )
@@ -107,7 +116,7 @@ def execute_campaign(campaign: MarketingCampaign, force_simulation: bool = False
         if not consent.allows_channel(campaign.channel):
             continue
 
-        if CampaignRecipient.objects.filter(campaign=campaign, recipient_address=addr).exists():
+        if CampaignRecipient.objects.filter(campaign=campaign, recipient_address__iexact=addr).exists():
             continue
 
         try:
@@ -164,12 +173,16 @@ def execute_campaign(campaign: MarketingCampaign, force_simulation: bool = False
         if rate_delay_seconds > 0:
             time.sleep(rate_delay_seconds)
 
-    campaign.sent_count = sent_or_sim
-    campaign.failed_count = failed
+    total_sent_or_sim = campaign.recipients.filter(
+        status__in=[CampaignRecipient.Status.SENT, CampaignRecipient.Status.SIMULATED]
+    ).count()
+    total_failed = campaign.recipients.filter(status=CampaignRecipient.Status.FAILED).count()
+    campaign.sent_count = total_sent_or_sim
+    campaign.failed_count = total_failed
     if campaign.status not in {MarketingCampaign.Status.PAUSED, MarketingCampaign.Status.CANCELLED}:
-        if failed > 0 and sent_or_sim > 0:
+        if total_failed > 0 and total_sent_or_sim > 0:
             campaign.status = MarketingCampaign.Status.PARTIALLY_FAILED
-        elif failed > 0 and sent_or_sim == 0:
+        elif total_failed > 0 and total_sent_or_sim == 0:
             campaign.status = MarketingCampaign.Status.FAILED
         else:
             campaign.status = MarketingCampaign.Status.SENT

@@ -487,7 +487,10 @@ class Command(BaseCommand):
                     u.save()
                 created_users[role] = u
 
-            fac_profile = FacultyProfile.objects.first()
+            fac_profile = (
+                FacultyProfile.objects.filter(name="Sample Faculty Mentor (Mathematics)").first()
+                or FacultyProfile.objects.filter(is_demo=True).first()
+            )
             if fac_profile and not fac_profile.user:
                 fac_profile.user = created_users[User.Role.FACULTY]
                 fac_profile.save()

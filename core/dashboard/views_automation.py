@@ -12,6 +12,7 @@ from accounts.models import User
 from core.models import AuditLog
 from core.permissions import role_required
 from core.services import resolve_institution_sender
+from core.validators import parse_int_id
 from marketing.models import CampaignRecipient, CommunicationConsent, MarketingCampaign
 from marketing.services import execute_campaign, resolve_campaign_consents
 from notifications.models import NotificationLog, NotificationTemplate, ReminderSetting
@@ -28,7 +29,7 @@ MARKETING_ROLES = (User.Role.SUPER_ADMIN, User.Role.ADMIN, User.Role.MARKETING_M
 @require_http_methods(["GET", "POST"])
 def reminders_manage_view(request):
     setting = ReminderSetting.get_solo()
-    edit_template_id = request.GET.get("edit_template")
+    edit_template_id = parse_int_id(request.GET.get("edit_template"))
     editing_template = get_object_or_404(NotificationTemplate, pk=edit_template_id) if edit_template_id else None
     setting_form = ReminderSettingForm(instance=setting)
     template_form = NotificationTemplateForm(instance=editing_template)
@@ -43,7 +44,7 @@ def reminders_manage_view(request):
                 messages.success(request, "Next-day class reminder settings saved.")
                 return redirect("dashboard:reminders")
         elif action == "save_template":
-            tid = request.POST.get("template_id")
+            tid = parse_int_id(request.POST.get("template_id"))
             target = get_object_or_404(NotificationTemplate, pk=tid) if tid else None
             editing_template = target
             template_form = NotificationTemplateForm(request.POST, instance=target)
@@ -52,7 +53,7 @@ def reminders_manage_view(request):
                 messages.success(request, f"Notification template '{t.name}' saved.")
                 return redirect("dashboard:reminders")
         elif action == "delete_template":
-            get_object_or_404(NotificationTemplate, pk=request.POST.get("template_id")).delete()
+            get_object_or_404(NotificationTemplate, pk=parse_int_id(request.POST.get("template_id"))).delete()
             messages.info(request, "Notification template deleted.")
             return redirect("dashboard:reminders")
         elif action == "run_now":
@@ -73,7 +74,7 @@ def reminders_manage_view(request):
             )
             return redirect("dashboard:reminders")
         elif action == "retry_failed":
-            log = get_object_or_404(NotificationLog, pk=request.POST.get("log_id"))
+            log = get_object_or_404(NotificationLog, pk=parse_int_id(request.POST.get("log_id")))
             updated = retry_failed_notification(log)
             messages.info(request, f"Retry result for {updated.recipient_address}: {updated.get_status_display()}.")
             return redirect("dashboard:reminders")
@@ -112,16 +113,16 @@ def reminders_manage_view(request):
 @role_required(*MARKETING_ROLES)
 @require_http_methods(["GET", "POST"])
 def marketing_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     editing_campaign = get_object_or_404(MarketingCampaign, pk=edit_id) if edit_id else None
     form = MarketingCampaignForm(instance=editing_campaign)
-    selected_id = request.GET.get("campaign") or request.POST.get("campaign_id") or edit_id
+    selected_id = parse_int_id(request.GET.get("campaign") or request.POST.get("campaign_id") or edit_id)
     selected_campaign = MarketingCampaign.objects.filter(pk=selected_id).first() if selected_id else MarketingCampaign.objects.first()
 
     if request.method == "POST":
         action = request.POST.get("action")
         if action in {"create_campaign", "save_campaign"}:
-            cid = request.POST.get("campaign_id")
+            cid = parse_int_id(request.POST.get("campaign_id"))
             target = get_object_or_404(MarketingCampaign, pk=cid) if cid else None
             editing_campaign = target
             form = MarketingCampaignForm(request.POST, instance=target)
@@ -144,13 +145,13 @@ def marketing_manage_view(request):
                 messages.success(request, f"Campaign '{c.name}' {'updated' if target else 'created'}.")
                 return redirect(f"/dashboard/marketing/?campaign={c.id}")
         elif action == "delete_campaign":
-            c = get_object_or_404(MarketingCampaign, pk=request.POST.get("campaign_id"))
+            c = get_object_or_404(MarketingCampaign, pk=parse_int_id(request.POST.get("campaign_id")))
             name = c.name
             c.delete()
             messages.info(request, f"Campaign '{name}' deleted.")
             return redirect("dashboard:marketing")
         elif action in {"approve", "pause", "cancel", "schedule_now"}:
-            c = get_object_or_404(MarketingCampaign, pk=request.POST.get("campaign_id"))
+            c = get_object_or_404(MarketingCampaign, pk=parse_int_id(request.POST.get("campaign_id")))
             if action == "approve":
                 c.status = MarketingCampaign.Status.APPROVED
                 c.save(update_fields=["status", "updated_at"])
@@ -171,7 +172,7 @@ def marketing_manage_view(request):
                 messages.warning(request, f"Campaign '{c.name}' cancelled.")
             return redirect(f"/dashboard/marketing/?campaign={c.id}")
         elif action == "send_test":
-            c = get_object_or_404(MarketingCampaign, pk=request.POST.get("campaign_id"))
+            c = get_object_or_404(MarketingCampaign, pk=parse_int_id(request.POST.get("campaign_id")))
             test_target = (request.POST.get("test_recipient") or "").strip()
             if not test_target:
                 messages.error(request, "Enter a test email or mobile number.")
@@ -190,7 +191,7 @@ def marketing_manage_view(request):
                 messages.info(request, f"Test send ({res.provider_name}, sender: {sender_email}): {res.status.upper()} {res.error_message}")
             return redirect(f"/dashboard/marketing/?campaign={c.id}")
         elif action in {"execute_campaign", "simulate_campaign"}:
-            c = get_object_or_404(MarketingCampaign, pk=request.POST.get("campaign_id"))
+            c = get_object_or_404(MarketingCampaign, pk=parse_int_id(request.POST.get("campaign_id")))
             if c.status == MarketingCampaign.Status.CANCELLED:
                 messages.error(request, f"Cancelled campaign '{c.name}' cannot be executed.")
                 return redirect(f"/dashboard/marketing/?campaign={c.id}")

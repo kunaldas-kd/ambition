@@ -1,5 +1,6 @@
 """Online mock test, question bank, attempt, and answer models."""
 from decimal import Decimal
+import uuid
 
 from django.db import models
 from django.utils.text import slugify
@@ -54,7 +55,7 @@ class MockTest(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            base = slugify(self.title)[:200]
+            base = slugify(self.title)[:200] or f"test-{uuid.uuid4().hex[:6]}"
             slug = base
             idx = 1
             while MockTest.objects.filter(slug=slug).exclude(pk=self.pk).exists():

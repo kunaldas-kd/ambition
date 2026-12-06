@@ -117,7 +117,7 @@ def student_eligible_tests_queryset(student):
         .filter(
             Q(assigned_batches__in=batch_ids)
             | Q(course_id__in=course_ids, assigned_batches__isnull=True)
-            | Q(is_public_preview=True, assigned_batches__isnull=True, course__isnull=True)
+            | Q(is_public_preview=True)
         )
         .distinct()
         .select_related("course", "category")

@@ -387,20 +387,32 @@ def _import_student_row(row: dict[str, str], user) -> str:
     mobile = normalize_indian_mobile(raw_mobile)
     course = _resolve_course(row.get("course_code", ""))
     batch_ident = row.get("batch_code", "").strip()
-    batch = (
-        Batch.objects.filter(code__iexact=batch_ident).select_related("course").first()
-        or Batch.objects.filter(name__iexact=batch_ident).select_related("course").first()
-        if batch_ident
-        else None
-    )
+    batch = None
+    if batch_ident:
+        if course:
+            batch = (
+                Batch.objects.filter(code__iexact=batch_ident, course=course).select_related("course").first()
+                or Batch.objects.filter(name__iexact=batch_ident, course=course).select_related("course").first()
+            )
+        if not batch:
+            batch = (
+                Batch.objects.filter(code__iexact=batch_ident).select_related("course").first()
+                or Batch.objects.filter(name__iexact=batch_ident).select_related("course").first()
+            )
+        if not batch:
+            raise ValueError(f"Batch '{batch_ident}' was not found.")
     if batch and not course:
         course = batch.course
     elif batch and course and batch.course_id != course.id:
-        batch = None
+        raise ValueError(f"Batch '{batch.name}' belongs to '{batch.course.title}', not '{course.title}'.")
     is_active = _parse_bool(row.get("is_active"), default=True)
     education_info = row.get("education_info", "")
     address = row.get("address", "")
     raw_pw = row.get("password", "")
+    raw_adm = row.get("admission_fee", "").strip()
+    adm_fee = _parse_decimal(raw_adm) if raw_adm else None
+    if raw_adm and (adm_fee is None or adm_fee < Decimal("0.00")):
+        raise ValueError("admission_fee must be a valid non-negative number.")
 
     existing_user = User.objects.filter(email__iexact=email).first()
     if existing_user:
@@ -412,17 +424,30 @@ def _import_student_row(row: dict[str, str], user) -> str:
         if raw_pw:
             existing_user.set_password(raw_pw)
         existing_user.save()
-        student, _ = StudentProfile.objects.update_or_create(
-            user=existing_user,
-            defaults={
-                "full_name": full_name,
-                "mobile": mobile,
-                "education_info": education_info,
-                "address": address,
-                "course_interest": course,
-                "is_active": is_active,
-            },
-        )
+        existing_student = StudentProfile.objects.filter(user=existing_user).first()
+        if existing_student:
+            existing_student.full_name = full_name
+            existing_student.mobile = mobile
+            if education_info:
+                existing_student.education_info = education_info
+            if address:
+                existing_student.address = address
+            if course:
+                existing_student.course_interest = course
+            existing_student.is_active = is_active
+            existing_student.save()
+            student = existing_student
+        else:
+            student = StudentProfile.objects.create(
+                user=existing_user,
+                full_name=full_name,
+                mobile=mobile,
+                education_info=education_info,
+                address=address,
+                course_interest=course,
+                privacy_acknowledged_at=timezone.now(),
+                is_active=is_active,
+            )
         outcome = "updated"
     else:
         inst = _resolve_institution(user)
@@ -459,7 +484,6 @@ def _import_student_row(row: dict[str, str], user) -> str:
             enr_obj.batch = batch
             enr_obj.save(update_fields=["batch", "updated_at"])
 
-    adm_fee = _parse_decimal(row.get("admission_fee"))
     if adm_fee and adm_fee > Decimal("0.00"):
         already_adm = PaymentRecord.objects.filter(
             student=student,
@@ -513,8 +537,32 @@ def _import_course_row(row: dict[str, str], user) -> str:
         "is_published": _parse_bool(row.get("is_published"), default=True),
     }
     if existing:
-        for k, v in defaults.items():
-            setattr(existing, k, v)
+        existing.category = category
+        existing.institution = _resolve_institution(user)
+        existing.title = title
+        if code:
+            existing.code = code
+        if row.get("short_summary"):
+            existing.short_summary = row["short_summary"]
+        if row.get("description"):
+            existing.description = row["description"]
+        if row.get("duration"):
+            existing.duration = row["duration"]
+        if row.get("learning_mode"):
+            existing.learning_mode = mode
+        if row.get("fee"):
+            parsed_fee = _parse_decimal(row.get("fee"))
+            if parsed_fee is not None and parsed_fee < Decimal("0.00"):
+                raise ValueError("Course fee cannot be negative.")
+            existing.fee = parsed_fee
+        if row.get("show_fee_publicly"):
+            existing.show_fee_publicly = _parse_bool(row.get("show_fee_publicly"), default=True)
+        if row.get("is_active"):
+            existing.is_active = _parse_bool(row.get("is_active"), default=True)
+        if row.get("is_featured"):
+            existing.is_featured = _parse_bool(row.get("is_featured"), default=False)
+        if row.get("is_published"):
+            existing.is_published = _parse_bool(row.get("is_published"), default=True)
         existing.save()
         return "updated"
     Course.objects.create(**defaults)
@@ -569,8 +617,12 @@ def _import_faculty_row(row: dict[str, str], user) -> str:
     if email:
         target_role = User.Role.ADMIN if access_opt == FacultyProfile.AccessOption.ADMINISTRATION else User.Role.FACULTY
         u = User.objects.filter(email__iexact=email).first()
+        if u and u.role != User.Role.FACULTY and not getattr(user, "is_admin_staff", False):
+            raise ValueError(f"Email '{email}' belongs to a {u.get_role_display()} account and cannot be modified via Faculty import.")
         if u and u.is_student_user:
             raise ValueError(f"Email '{email}' belongs to a Student account.")
+        if u and hasattr(u, "faculty_profile") and u.faculty_profile != existing:
+            raise ValueError(f"Email '{email}' is already linked to another faculty profile.")
         if not u:
             u = User.objects.create_user(
                 email=email,
@@ -614,6 +666,8 @@ def _import_batch_row(row: dict[str, str], user) -> str:
     if not course or not name or not code or not timing_label or not start_date:
         raise ValueError("Valid course_code, name, code, timing_label, and start_date are required.")
     end_date = _parse_date(row.get("end_date"))
+    if end_date and end_date < start_date:
+        raise ValueError("end_date must be on or after start_date.")
     mode = (row.get("learning_mode", "") or Course.LearningMode.OFFLINE).lower()
     if mode not in dict(Course.LearningMode.choices):
         mode = Course.LearningMode.OFFLINE
@@ -639,12 +693,17 @@ def _import_enrolment_row(row: dict[str, str], user) -> str:
     if not student or not course:
         raise ValueError("Valid student_email_or_mobile and course_code matching existing records are required.")
     batch_code = row.get("batch_code", "")
-    batch = (
-        Batch.objects.filter(code__iexact=batch_code).first()
-        or Batch.objects.filter(name__iexact=batch_code, course=course).first()
-        if batch_code
-        else None
-    )
+    batch = None
+    if batch_code:
+        batch = (
+            Batch.objects.filter(code__iexact=batch_code, course=course).first()
+            or Batch.objects.filter(name__iexact=batch_code, course=course).first()
+            or Batch.objects.filter(code__iexact=batch_code).first()
+        )
+        if not batch:
+            raise ValueError(f"Batch '{batch_code}' not found.")
+        if batch.course_id != course.id:
+            raise ValueError(f"Batch '{batch.name}' belongs to '{batch.course.title}', not '{course.title}'.")
     status = (row.get("status", "") or Enrolment.Status.ACTIVE).lower()
     if status not in dict(Enrolment.Status.choices):
         status = Enrolment.Status.ACTIVE
@@ -709,8 +768,10 @@ def _import_payment_row(row: dict[str, str], user) -> str:
     method = method_aliases.get(raw_method, raw_method)
     if method not in dict(PaymentRecord.Method.choices):
         method = PaymentRecord.Method.CASH
-    status = (row.get("status", "") or PaymentRecord.Status.PAID).lower()
-    if status not in dict(PaymentRecord.Status.choices):
+    raw_status = (row.get("status", "") or "").strip().lower()
+    if raw_status in dict(PaymentRecord.Status.choices):
+        status = raw_status
+    else:
         status = PaymentRecord.Status.PARTIAL if amount_paid < total_fee else PaymentRecord.Status.PAID
     PaymentRecord.objects.create(
         student=student,
@@ -733,8 +794,8 @@ def _import_result_row(row: dict[str, str], user) -> str:
     exam_name = row.get("exam_name", "")
     rank_or_score = row.get("rank_or_score", "")
     year = _parse_int(row.get("year"))
-    if not student_name or not exam_name or not rank_or_score or not year:
-        raise ValueError("student_name, exam_name, rank_or_score, and year are required.")
+    if not student_name or not exam_name or not rank_or_score or not year or year < 1900:
+        raise ValueError("student_name, exam_name, rank_or_score, and a valid year (>= 1900) are required.")
     is_verified = _parse_bool(row.get("is_verified"), default=False)
     consent = _parse_bool(row.get("consent_obtained"), default=False)
     want_pub = _parse_bool(row.get("is_published"), default=False)
@@ -808,41 +869,44 @@ def import_excel_for_module(module_key: str, uploaded_file, user) -> dict:
     except Exception as exc:
         return {"ok": False, "error": f"Unable to read Excel workbook: {exc}", "created": 0, "updated": 0, "errors": []}
 
-    ws = wb.active
-    rows_iter = ws.iter_rows(values_only=True)
+    ws = wb["Import Data"] if "Import Data" in wb.sheetnames else wb.active
     try:
-        raw_headers = next(rows_iter)
-    except StopIteration:
-        return {"ok": False, "error": "The uploaded Excel sheet is empty.", "created": 0, "updated": 0, "errors": []}
-
-    headers = [re.sub(r"[^a-z0-9_]", "", _clean_str(h).lower().replace(" ", "_")) for h in raw_headers]
-    missing = [req for req in spec.required_columns if req not in headers]
-    if missing:
-        return {
-            "ok": False,
-            "error": f"Missing required column(s): {', '.join(missing)}. Please use the website's Excel template.",
-            "created": 0,
-            "updated": 0,
-            "errors": [],
-        }
-
-    created_count = 0
-    updated_count = 0
-    row_errors: list[str] = []
-
-    for row_num, raw_vals in enumerate(rows_iter, start=2):
-        row_dict = {headers[idx]: _clean_str(raw_vals[idx]) if idx < len(raw_vals) else "" for idx in range(len(headers)) if headers[idx]}
-        if not any(row_dict.values()):
-            continue
+        rows_iter = ws.iter_rows(values_only=True)
         try:
-            with transaction.atomic():
-                outcome = handler(row_dict, user)
-            if outcome == "updated":
-                updated_count += 1
-            else:
-                created_count += 1
-        except Exception as exc:
-            row_errors.append(f"Row {row_num}: {exc}")
+            raw_headers = next(rows_iter)
+        except StopIteration:
+            return {"ok": False, "error": "The uploaded Excel sheet is empty.", "created": 0, "updated": 0, "errors": []}
+
+        headers = [re.sub(r"[^a-z0-9_]", "", _clean_str(h).lower().replace(" ", "_")) for h in raw_headers]
+        missing = [req for req in spec.required_columns if req not in headers]
+        if missing:
+            return {
+                "ok": False,
+                "error": f"Missing required column(s): {', '.join(missing)}. Please use the website's Excel template.",
+                "created": 0,
+                "updated": 0,
+                "errors": [],
+            }
+
+        created_count = 0
+        updated_count = 0
+        row_errors: list[str] = []
+
+        for row_num, raw_vals in enumerate(rows_iter, start=2):
+            row_dict = {headers[idx]: _clean_str(raw_vals[idx]) if idx < len(raw_vals) else "" for idx in range(len(headers)) if headers[idx]}
+            if not any(row_dict.values()):
+                continue
+            try:
+                with transaction.atomic():
+                    outcome = handler(row_dict, user)
+                if outcome == "updated":
+                    updated_count += 1
+                else:
+                    created_count += 1
+            except Exception as exc:
+                row_errors.append(f"Row {row_num}: {exc}")
+    finally:
+        wb.close()
 
     if created_count or updated_count:
         AuditLog.record(

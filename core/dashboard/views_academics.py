@@ -11,6 +11,7 @@ from academics.services import save_batch_attendance
 from accounts.models import User
 from core.models import AuditLog
 from core.permissions import role_required
+from core.validators import parse_int_id
 from courses.models import Category, Course, SyllabusVersion
 from faculty.models import FacultyProfile
 from materials.models import Material
@@ -35,20 +36,20 @@ OPS_ROLES = (User.Role.SUPER_ADMIN, User.Role.ADMIN)
 @role_required(*CONTENT_ROLES)
 @require_http_methods(["GET", "POST"])
 def categories_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(Category, pk=edit_id) if edit_id else None
     form = CategoryForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "toggle":
-            cat = get_object_or_404(Category, pk=request.POST.get("cat_id"))
+            cat = get_object_or_404(Category, pk=parse_int_id(request.POST.get("cat_id")))
             cat.is_active = not cat.is_active
             cat.save(update_fields=["is_active", "updated_at"])
             messages.success(request, f"Category '{cat.name}' updated.")
             return redirect("dashboard:categories")
 
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(Category, pk=target_id) if target_id else None
         instance = target
         form = CategoryForm(request.POST, instance=target)
@@ -65,21 +66,21 @@ def categories_view(request):
 @role_required(*CONTENT_ROLES)
 @require_http_methods(["GET", "POST"])
 def courses_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(Course, pk=edit_id) if edit_id else None
     form = CourseForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "toggle_publish":
-            c = get_object_or_404(Course, pk=request.POST.get("course_id"))
+            c = get_object_or_404(Course, pk=parse_int_id(request.POST.get("course_id")))
             c.is_published = not c.is_published
             c.save(update_fields=["is_published", "updated_at"])
             AuditLog.record(request, "COURSE_PUBLISH_TOGGLE", f"Toggled publish for '{c.title}' -> {c.is_published}", "Course", c.id)
             messages.success(request, f"Course '{c.title}' publication status updated.")
             return redirect("dashboard:courses")
         if action == "delete":
-            c = get_object_or_404(Course, pk=request.POST.get("course_id"))
+            c = get_object_or_404(Course, pk=parse_int_id(request.POST.get("course_id")))
             title = c.title
             try:
                 c.delete()
@@ -91,7 +92,7 @@ def courses_view(request):
                 messages.warning(request, f"Course '{title}' has linked records, so it was archived instead.")
             return redirect("dashboard:courses")
 
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(Course, pk=target_id) if target_id else None
         instance = target
         form = CourseForm(request.POST, request.FILES, instance=target)
@@ -106,11 +107,12 @@ def courses_view(request):
 
     q = (request.GET.get("q") or "").strip()
     cat = (request.GET.get("category") or "").strip()
+    cat_id = parse_int_id(cat)
     courses_qs = Course.objects.select_related("category").all()
     if q:
         courses_qs = courses_qs.filter(Q(title__icontains=q) | Q(code__icontains=q))
-    if cat:
-        courses_qs = courses_qs.filter(category_id=cat)
+    if cat_id:
+        courses_qs = courses_qs.filter(category_id=cat_id)
     paginator = Paginator(courses_qs, 12)
     page_obj = paginator.get_page(request.GET.get("page"))
     return render(
@@ -131,14 +133,14 @@ def courses_view(request):
 @require_http_methods(["GET", "POST"])
 def syllabus_view(request):
     """PDF-Only Course Syllabus Upload & Version Management."""
-    selected_course_id = request.GET.get("course") or request.POST.get("course_context")
-    selected_version_id = request.GET.get("version") or request.POST.get("version_context")
+    selected_course_id = parse_int_id(request.GET.get("course") or request.POST.get("course_context"))
+    selected_version_id = parse_int_id(request.GET.get("version") or request.POST.get("version_context"))
 
-    edit_version_id = request.GET.get("edit_version")
+    edit_version_id = parse_int_id(request.GET.get("edit_version"))
     editing_version = get_object_or_404(SyllabusVersion, pk=edit_version_id) if edit_version_id else None
     if editing_version:
-        selected_course_id = str(editing_version.course_id)
-        selected_version_id = str(editing_version.id)
+        selected_course_id = editing_version.course_id
+        selected_version_id = editing_version.id
 
     version_form = SyllabusVersionForm(
         instance=editing_version,
@@ -148,7 +150,7 @@ def syllabus_view(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action in {"add_version", "save_version"}:
-            vid = request.POST.get("version_id")
+            vid = parse_int_id(request.POST.get("version_id"))
             target_ver = get_object_or_404(SyllabusVersion, pk=vid) if vid else None
             editing_version = target_ver
             version_form = SyllabusVersionForm(request.POST, request.FILES, instance=target_ver)
@@ -168,7 +170,7 @@ def syllabus_view(request):
                 messages.success(request, f"Syllabus PDF '{v.version_label}' {'updated' if target_ver else 'uploaded'} successfully.")
                 return redirect(f"/dashboard/syllabus/?course={v.course_id}&version={v.id}")
         elif action == "delete_version":
-            v = get_object_or_404(SyllabusVersion, pk=request.POST.get("version_id"))
+            v = get_object_or_404(SyllabusVersion, pk=parse_int_id(request.POST.get("version_id")))
             cid = v.course_id
             label = v.version_label
             try:
@@ -178,7 +180,7 @@ def syllabus_view(request):
                 messages.warning(request, f"Syllabus '{label}' has linked records and cannot be deleted.")
             return redirect(f"/dashboard/syllabus/?course={cid}")
         elif action == "set_version_status":
-            v = get_object_or_404(SyllabusVersion, pk=request.POST.get("version_id"))
+            v = get_object_or_404(SyllabusVersion, pk=parse_int_id(request.POST.get("version_id")))
             new_status = request.POST.get("status")
             if new_status in dict(SyllabusVersion.Status.choices):
                 v.status = new_status
@@ -228,21 +230,21 @@ def syllabus_view(request):
 @role_required(*OPS_ROLES)
 @require_http_methods(["GET", "POST"])
 def batches_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(Batch, pk=edit_id) if edit_id else None
     form = BatchForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "toggle_archive":
-            b = get_object_or_404(Batch, pk=request.POST.get("batch_id"))
+            b = get_object_or_404(Batch, pk=parse_int_id(request.POST.get("batch_id")))
             b.is_archived = not b.is_archived
             b.is_active = not b.is_archived
             b.save()
             messages.success(request, f"Batch '{b.name}' status updated.")
             return redirect("dashboard:batches")
 
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(Batch, pk=target_id) if target_id else None
         instance = target
         form = BatchForm(request.POST, instance=target)
@@ -261,14 +263,16 @@ def batches_view(request):
 @role_required(*OPS_ROLES)
 @require_http_methods(["GET", "POST"])
 def timetable_view(request):
-    edit_id = request.GET.get("edit")
+    from datetime import date as dt_date
+
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(ClassSession, pk=edit_id) if edit_id else None
     form = ClassSessionForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "update_status":
-            s = get_object_or_404(ClassSession, pk=request.POST.get("session_id"))
+            s = get_object_or_404(ClassSession, pk=parse_int_id(request.POST.get("session_id")))
             new_status = request.POST.get("status")
             if new_status in dict(ClassSession.Status.choices):
                 s.status = new_status
@@ -276,12 +280,12 @@ def timetable_view(request):
                 messages.success(request, "Class session status updated.")
             return redirect("dashboard:timetable")
         if action == "delete":
-            s = get_object_or_404(ClassSession, pk=request.POST.get("session_id"))
+            s = get_object_or_404(ClassSession, pk=parse_int_id(request.POST.get("session_id")))
             s.delete()
             messages.info(request, "Class session deleted.")
             return redirect("dashboard:timetable")
 
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(ClassSession, pk=target_id) if target_id else None
         instance = target
         form = ClassSessionForm(request.POST, instance=target)
@@ -290,13 +294,20 @@ def timetable_view(request):
             messages.success(request, f"Class session scheduled for {s.session_date}.")
             return redirect("dashboard:timetable")
 
-    batch_filter = request.GET.get("batch") or ""
-    date_filter = request.GET.get("date") or ""
+    batch_filter = (request.GET.get("batch") or "").strip()
+    batch_filter_id = parse_int_id(batch_filter)
+    raw_date_filter = (request.GET.get("date") or "").strip()
+    date_filter = ""
     sessions_qs = ClassSession.objects.select_related("batch", "batch__course", "subject", "faculty")
-    if batch_filter:
-        sessions_qs = sessions_qs.filter(batch_id=batch_filter)
-    if date_filter:
-        sessions_qs = sessions_qs.filter(session_date=date_filter)
+    if batch_filter_id:
+        sessions_qs = sessions_qs.filter(batch_id=batch_filter_id)
+    if raw_date_filter:
+        try:
+            dt_date.fromisoformat(raw_date_filter)
+            date_filter = raw_date_filter
+            sessions_qs = sessions_qs.filter(session_date=date_filter)
+        except ValueError:
+            date_filter = ""
     paginator = Paginator(sessions_qs.order_by("-session_date", "start_time"), 15)
 
     return render(
@@ -322,7 +333,7 @@ def attendance_manage_view(request):
     from students.models import Enrolment
 
     batches = list(Batch.objects.filter(is_archived=False).select_related("course").order_by("name"))
-    raw_batch_id = request.POST.get("batch_id") or request.GET.get("batch")
+    raw_batch_id = parse_int_id(request.POST.get("batch_id") or request.GET.get("batch"))
     selected_batch = None
     if raw_batch_id:
         selected_batch = get_object_or_404(Batch.objects.select_related("course"), pk=raw_batch_id)
@@ -339,7 +350,7 @@ def attendance_manage_view(request):
         if not selected_batch:
             messages.error(request, "Please create or select an active batch before marking attendance.")
             return redirect("dashboard:attendance")
-        session_id = request.POST.get("session_id") or None
+        session_id = parse_int_id(request.POST.get("session_id"))
         session_obj = get_object_or_404(ClassSession, pk=session_id, batch=selected_batch) if session_id else None
         count = save_batch_attendance(
             batch=selected_batch,
@@ -420,24 +431,25 @@ def attendance_manage_view(request):
 @role_required(*CONTENT_ROLES)
 @require_http_methods(["GET", "POST"])
 def faculty_manage_view(request):
-    from django.core.exceptions import PermissionDenied
-    from django.utils.crypto import get_random_string
-
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(FacultyProfile, pk=edit_id) if edit_id else None
     form = FacultyForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "delete":
-            f = get_object_or_404(FacultyProfile, pk=request.POST.get("faculty_id"))
+            f = get_object_or_404(FacultyProfile, pk=parse_int_id(request.POST.get("faculty_id")))
+            linked_u = f.user
             try:
                 f.delete()
+                if linked_u and linked_u.role == User.Role.FACULTY:
+                    linked_u.is_active = False
+                    linked_u.save(update_fields=["is_active", "updated_at"])
                 messages.info(request, "Faculty profile deleted.")
             except ProtectedError:
                 messages.warning(request, f"Faculty '{f.name}' has linked records and cannot be deleted.")
             return redirect("dashboard:faculty")
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(FacultyProfile, pk=target_id) if target_id else None
         instance = target
         form = FacultyForm(request.POST, request.FILES, instance=target)
@@ -451,8 +463,11 @@ def faculty_manage_view(request):
 
             linked_user = f.user
             existing_by_email = User.objects.filter(email__iexact=account_email).first()
-            if existing_by_email and existing_by_email.is_student_user:
-                form.add_error("account_email", "This email belongs to a Student account and cannot be used for Faculty.")
+            if existing_by_email and existing_by_email != linked_user and existing_by_email.role != User.Role.FACULTY:
+                form.add_error(
+                    "account_email",
+                    f"This email belongs to a {existing_by_email.get_role_display()} account and cannot be linked or modified via Faculty Management.",
+                )
                 faculty_list = FacultyProfile.objects.select_related("user").prefetch_related("courses").all()
                 return render(request, "admin_dashboard/faculty.html", {"faculty_list": faculty_list, "form": form, "editing": instance})
             if existing_by_email and hasattr(existing_by_email, "faculty_profile") and existing_by_email.faculty_profile != f:
@@ -461,6 +476,10 @@ def faculty_manage_view(request):
                 return render(request, "admin_dashboard/faculty.html", {"faculty_list": faculty_list, "form": form, "editing": instance})
 
             if linked_user and (not existing_by_email or existing_by_email == linked_user):
+                if linked_user.role != User.Role.FACULTY and not request.user.is_admin_staff:
+                    form.add_error("account_email", "Only Administrators can modify credentials for non-faculty staff accounts.")
+                    faculty_list = FacultyProfile.objects.select_related("user").prefetch_related("courses").all()
+                    return render(request, "admin_dashboard/faculty.html", {"faculty_list": faculty_list, "form": form, "editing": instance})
                 linked_user.email = account_email
                 linked_user.full_name = f.name
                 if not linked_user.is_super_admin and not linked_user.is_admin_staff:
@@ -469,8 +488,7 @@ def faculty_manage_view(request):
                     linked_user.set_password(account_password)
                 linked_user.save()
             elif existing_by_email:
-                if not existing_by_email.is_super_admin and not existing_by_email.is_admin_staff:
-                    existing_by_email.role = target_role
+                existing_by_email.role = target_role
                 if account_password:
                     existing_by_email.set_password(account_password)
                 existing_by_email.save()
@@ -503,18 +521,18 @@ def faculty_manage_view(request):
 @role_required(*CONTENT_ROLES)
 @require_http_methods(["GET", "POST"])
 def materials_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(Material, pk=edit_id) if edit_id else None
     form = MaterialForm(instance=instance)
 
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "delete":
-            m = get_object_or_404(Material, pk=request.POST.get("material_id"))
+            m = get_object_or_404(Material, pk=parse_int_id(request.POST.get("material_id")))
             m.delete()
             messages.info(request, "Study material removed.")
             return redirect("dashboard:materials")
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(Material, pk=target_id) if target_id else None
         instance = target
         form = MaterialForm(request.POST, request.FILES, instance=target)
@@ -533,8 +551,8 @@ def materials_manage_view(request):
 @role_required(*CONTENT_ROLES)
 @require_http_methods(["GET", "POST"])
 def notices_manage_view(request):
-    edit_notice_id = request.GET.get("edit_notice")
-    edit_ca_id = request.GET.get("edit_ca")
+    edit_notice_id = parse_int_id(request.GET.get("edit_notice"))
+    edit_ca_id = parse_int_id(request.GET.get("edit_ca"))
     editing_notice = get_object_or_404(Notice, pk=edit_notice_id) if edit_notice_id else None
     editing_ca = get_object_or_404(CurrentAffairsArticle, pk=edit_ca_id) if edit_ca_id else None
     notice_form = NoticeForm(instance=editing_notice)
@@ -543,7 +561,7 @@ def notices_manage_view(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "save_notice":
-            nid = request.POST.get("notice_id")
+            nid = parse_int_id(request.POST.get("notice_id"))
             target = get_object_or_404(Notice, pk=nid) if nid else None
             editing_notice = target
             notice_form = NoticeForm(request.POST, instance=target)
@@ -555,11 +573,11 @@ def notices_manage_view(request):
                 messages.success(request, f"Notice '{n.title}' saved.")
                 return redirect("dashboard:notices")
         elif action == "delete_notice":
-            get_object_or_404(Notice, pk=request.POST.get("notice_id")).delete()
+            get_object_or_404(Notice, pk=parse_int_id(request.POST.get("notice_id"))).delete()
             messages.info(request, "Notice deleted.")
             return redirect("dashboard:notices")
         elif action == "save_ca":
-            ca_id = request.POST.get("ca_id")
+            ca_id = parse_int_id(request.POST.get("ca_id"))
             target_ca = get_object_or_404(CurrentAffairsArticle, pk=ca_id) if ca_id else None
             editing_ca = target_ca
             ca_form = CurrentAffairsForm(request.POST, request.FILES, instance=target_ca)
@@ -571,7 +589,7 @@ def notices_manage_view(request):
                 messages.success(request, f"Current affairs article '{ca.title}' {'updated' if target_ca else 'published'}.")
                 return redirect("dashboard:notices")
         elif action == "delete_ca":
-            get_object_or_404(CurrentAffairsArticle, pk=request.POST.get("ca_id")).delete()
+            get_object_or_404(CurrentAffairsArticle, pk=parse_int_id(request.POST.get("ca_id"))).delete()
             messages.info(request, "Current affairs article deleted.")
             return redirect("dashboard:notices")
 

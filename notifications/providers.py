@@ -135,6 +135,12 @@ class WhatsAppCloudProvider(BaseProvider):
         digits = "".join(ch for ch in recipient if ch.isdigit())
         if len(digits) == 10:
             digits = f"91{digits}"
+        if not digits:
+            return ProviderResult(
+                status="failed",
+                provider_name="WhatsApp Cloud API",
+                error_message="Recipient WhatsApp number contains no valid digits.",
+            )
         payload = json.dumps(
             {
                 "messaging_product": "whatsapp",
@@ -155,13 +161,17 @@ class WhatsAppCloudProvider(BaseProvider):
         try:
             with urllib_request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                msg_id = (data.get("messages") or [{}])[0].get("id", "")
+                msg_id = ""
+                if isinstance(data, dict):
+                    msgs = data.get("messages") or [{}]
+                    if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict):
+                        msg_id = msgs[0].get("id", "")
                 return ProviderResult(
                     status="sent",
                     provider_name="WhatsApp Cloud API",
                     provider_message_id=msg_id,
                 )
-        except urllib_error.URLError as exc:
+        except (urllib_error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError, KeyError, TypeError, AttributeError) as exc:
             return ProviderResult(
                 status="failed",
                 provider_name="WhatsApp Cloud API",
@@ -216,7 +226,7 @@ class SMSProvider(BaseProvider):
                     provider_name="SMS Gateway",
                     provider_message_id="sms-accepted",
                 )
-        except urllib_error.URLError as exc:
+        except (urllib_error.URLError, TimeoutError, OSError, ValueError) as exc:
             return ProviderResult(
                 status="failed",
                 provider_name="SMS Gateway",

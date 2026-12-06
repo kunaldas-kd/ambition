@@ -61,6 +61,12 @@ class CourseForm(StyledModelForm):
         ]
         widgets = {"short_summary": forms.Textarea(attrs={"rows": 2}), "description": forms.Textarea(attrs={"rows": 4})}
 
+    def clean_fee(self):
+        fee = self.cleaned_data.get("fee")
+        if fee is not None and fee < 0:
+            raise forms.ValidationError("Course fee cannot be negative.")
+        return fee
+
 
 class SubjectForm(StyledModelForm):
     class Meta:
@@ -170,7 +176,7 @@ class AdminStudentCreateForm(forms.Form):
     mobile = forms.CharField(max_length=15, widget=forms.TextInput(attrs={"class": "form-control"}))
     password = forms.CharField(
         required=False,
-        help_text="Leave blank to set a temporary default password (must be changed).",
+        help_text="Leave blank to auto-generate a random password (can be reset anytime via Edit Student).",
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
     )
     course_interest = forms.ModelChoiceField(
@@ -377,6 +383,14 @@ class MaterialForm(StyledModelForm):
         fields = ["title", "description", "course", "subject", "category", "file", "file_type", "is_public", "is_active"]
         widgets = {"description": forms.Textarea(attrs={"rows": 2})}
 
+    def clean(self):
+        cleaned = super().clean()
+        course = cleaned.get("course")
+        subject = cleaned.get("subject")
+        if course and subject and subject.course_id != course.id:
+            self.add_error("subject", f"Subject '{subject.name}' belongs to '{subject.course.title}', not '{course.title}'.")
+        return cleaned
+
 
 class NoticeForm(StyledModelForm):
     class Meta:
@@ -423,9 +437,31 @@ class MockTestForm(StyledModelForm):
         fields = [
             "title", "slug", "course", "category", "assigned_batches", "instructions",
             "duration_minutes", "passing_marks", "negative_marking_enabled",
-            "default_negative_marks", "allow_retake", "is_published", "is_public_preview",
+            "default_negative_marks", "scheduled_start", "scheduled_end",
+            "allow_retake", "is_published", "is_public_preview",
         ]
-        widgets = {"instructions": forms.Textarea(attrs={"rows": 3})}
+        widgets = {
+            "instructions": forms.Textarea(attrs={"rows": 3}),
+            "scheduled_start": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+            "scheduled_end": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        dur = cleaned.get("duration_minutes")
+        if dur is not None and dur < 1:
+            self.add_error("duration_minutes", "Duration must be at least 1 minute.")
+        passing = cleaned.get("passing_marks")
+        if passing is not None and passing < 0:
+            self.add_error("passing_marks", "Passing marks cannot be negative.")
+        neg = cleaned.get("default_negative_marks")
+        if neg is not None and neg < 0:
+            self.add_error("default_negative_marks", "Negative marks cannot be negative.")
+        s_start = cleaned.get("scheduled_start")
+        s_end = cleaned.get("scheduled_end")
+        if s_start and s_end and s_end <= s_start:
+            self.add_error("scheduled_end", "Scheduled end must be after scheduled start.")
+        return cleaned
 
 
 class QuestionForm(StyledModelForm):
@@ -444,6 +480,16 @@ class QuestionForm(StyledModelForm):
             "option_d": forms.TextInput(attrs={"class": "form-control"}),
             "explanation": forms.Textarea(attrs={"rows": 2}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        marks = cleaned.get("marks")
+        if marks is not None and marks <= 0:
+            self.add_error("marks", "Question marks must be greater than zero.")
+        neg = cleaned.get("negative_marks")
+        if neg is not None and neg < 0:
+            self.add_error("negative_marks", "Negative marks cannot be negative.")
+        return cleaned
 
 
 class PublishedResultForm(StyledModelForm):
@@ -466,10 +512,34 @@ class ReminderSettingForm(StyledModelForm):
 
 
 class NotificationTemplateForm(StyledModelForm):
+    ALLOWED_PLACEHOLDERS = {
+        "student_name", "course_name", "batch_name", "subject_name",
+        "topic", "class_date", "class_time", "mode", "location",
+    }
+
     class Meta:
         model = NotificationTemplate
         fields = ["code", "name", "channel", "subject_template", "body_template", "is_active"]
         widgets = {"body_template": forms.Textarea(attrs={"rows": 8})}
+
+    def _validate_placeholders(self, field_name: str):
+        import string
+        val = self.cleaned_data.get(field_name) or ""
+        try:
+            for _, field_key, _, _ in string.Formatter().parse(val):
+                if field_key is not None and field_key not in self.ALLOWED_PLACEHOLDERS:
+                    raise forms.ValidationError(
+                        f"Unknown placeholder '{{{field_key}}}'. Allowed: {', '.join(sorted(self.ALLOWED_PLACEHOLDERS))}."
+                    )
+        except ValueError as exc:
+            raise forms.ValidationError(f"Invalid template brace formatting: {exc}")
+        return val
+
+    def clean_subject_template(self):
+        return self._validate_placeholders("subject_template")
+
+    def clean_body_template(self):
+        return self._validate_placeholders("body_template")
 
 
 class MarketingCampaignForm(StyledModelForm):
@@ -484,6 +554,17 @@ class MarketingCampaignForm(StyledModelForm):
             "message_body": forms.Textarea(attrs={"rows": 4}),
             "scheduled_for": forms.DateTimeInput(attrs={"type": "datetime-local"}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        seg = cleaned.get("audience_segment")
+        if seg == MarketingCampaign.AudienceSegment.COURSE_SPECIFIC and not cleaned.get("target_course"):
+            self.add_error("target_course", "Select a target course for a Course-Specific campaign.")
+        elif seg == MarketingCampaign.AudienceSegment.SELECTED_BATCH and not cleaned.get("target_batch"):
+            self.add_error("target_batch", "Select a target batch for a Batch-Specific campaign.")
+        elif seg == MarketingCampaign.AudienceSegment.EXAM_INTEREST and not (cleaned.get("target_exam_keyword") or "").strip():
+            self.add_error("target_exam_keyword", "Enter an exam keyword for an Exam-Interest campaign.")
+        return cleaned
 
 
 class PaymentRecordForm(StyledModelForm):
@@ -514,6 +595,7 @@ class PaymentRecordForm(StyledModelForm):
         cleaned = super().clean()
         total = cleaned.get("total_fee")
         paid = cleaned.get("amount_paid")
+        status = cleaned.get("status")
         student = cleaned.get("student")
         course = cleaned.get("course")
         enrolment = cleaned.get("enrolment")
@@ -523,6 +605,10 @@ class PaymentRecordForm(StyledModelForm):
             self.add_error("amount_paid", "Amount paid cannot be negative.")
         if total is not None and paid is not None and paid > total:
             self.add_error("amount_paid", "Amount paid cannot exceed total fee.")
+        if status == PaymentRecord.Status.PAID and total is not None and paid is not None and paid < total:
+            self.add_error("status", "Status cannot be Paid when Amount Paid is less than Total Fee (choose Partial instead).")
+        if status == PaymentRecord.Status.PARTIAL and (paid is None or paid <= 0):
+            self.add_error("amount_paid", "Partial payment requires Amount Paid greater than zero.")
         if enrolment:
             if student and enrolment.student_id != student.id:
                 self.add_error("enrolment", "Selected enrolment does not belong to the chosen student.")
@@ -712,12 +798,16 @@ class SiteSettingForm(StyledModelForm):
         val = self.cleaned_data.get("default_admission_fee")
         if val is None:
             return self.instance.default_admission_fee if self.instance else 0
+        if val < 0:
+            raise forms.ValidationError("Default admission fee cannot be negative.")
         return val
 
     def clean_default_monthly_fee(self):
         val = self.cleaned_data.get("default_monthly_fee")
         if val is None:
             return self.instance.default_monthly_fee if self.instance else 0
+        if val < 0:
+            raise forms.ValidationError("Default monthly fee cannot be negative.")
         return val
 
     def clean_whatsapp_number(self):
@@ -749,6 +839,18 @@ class SiteSettingForm(StyledModelForm):
 
 
 class SiteFeeSettingsForm(StyledModelForm):
+    def clean_default_admission_fee(self):
+        val = self.cleaned_data.get("default_admission_fee")
+        if val is not None and val < 0:
+            raise forms.ValidationError("Default admission fee cannot be negative.")
+        return val
+
+    def clean_default_monthly_fee(self):
+        val = self.cleaned_data.get("default_monthly_fee")
+        if val is not None and val < 0:
+            raise forms.ValidationError("Default monthly fee cannot be negative.")
+        return val
+
     class Meta:
         model = SiteSetting
         fields = ["default_admission_fee", "default_monthly_fee"]

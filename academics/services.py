@@ -31,16 +31,18 @@ def save_batch_attendance(
             if status_val not in valid_statuses:
                 continue
             remarks_val = (post_data.get(f"remarks_{enr.student_id}") or "").strip()[:200]
+            defaults = {
+                "status": status_val,
+                "remarks": remarks_val,
+                "marked_by": marked_by,
+            }
+            if session is not None:
+                defaults["session"] = session
             StudentAttendance.objects.update_or_create(
                 batch=batch,
                 student=enr.student,
                 attendance_date=attendance_date,
-                defaults={
-                    "session": session,
-                    "status": status_val,
-                    "remarks": remarks_val,
-                    "marked_by": marked_by,
-                },
+                defaults=defaults,
             )
             saved_count += 1
 
@@ -56,7 +58,8 @@ def summarize_student_attendance(queryset) -> dict:
     absent = sum(1 for r in records if r.status == StudentAttendance.Status.ABSENT)
     excused = sum(1 for r in records if r.status == StudentAttendance.Status.EXCUSED)
     attended = present + late
-    percent = round((attended / total) * 100, 1) if total > 0 else 0.0
+    effective_total = present + late + absent
+    percent = round((attended / effective_total) * 100, 1) if effective_total > 0 else 0.0
     return {
         "total": total,
         "present": present,

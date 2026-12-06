@@ -127,6 +127,8 @@ class PaymentRecord(TimeStampedModel):
 
     @property
     def pending_balance(self) -> Decimal:
+        if self.status in {self.Status.REFUNDED, self.Status.FAILED}:
+            return Decimal("0.00")
         balance = self.total_fee - self.amount_paid
         return balance if balance > Decimal("0.00") else Decimal("0.00")
 

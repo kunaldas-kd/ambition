@@ -394,6 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const defaultMonthlyFee = "{{ default_monthly_fee|default:'0.00' }}";
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let amountManuallyEdited = false;
+    let amountAutoSource = "";
 
     const submitLabels = {
         record_monthly: "Collect & Allocate Across Months",
@@ -430,8 +431,9 @@ document.addEventListener("DOMContentLoaded", () => {
             calcBreakdownEl.textContent = `${rangeText} × INR ${perMonth.toFixed(2)}/month`;
             if (amountPaidInput) {
                 amountPaidInput.placeholder = total > 0 ? total.toFixed(2) : "Amount paid now";
-                if (!amountManuallyEdited && total > 0) {
+                if (!amountManuallyEdited && total > 0 && (!amountPaidInput.value || amountAutoSource === "monthly" || amountAutoSource === "admission")) {
                     amountPaidInput.value = total.toFixed(2);
+                    amountAutoSource = "monthly";
                 }
             }
         } else if (mode === "generate_dues") {
@@ -460,7 +462,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (courseSelect) courseSelect.required = !isAdm;
         if (isAdm && parseFloat(defaultAdmissionFee) > 0) {
             if (totalFeeInput && !totalFeeInput.value) totalFeeInput.value = defaultAdmissionFee;
-            if (amountPaidInput && !amountPaidInput.value) amountPaidInput.value = defaultAdmissionFee;
+            if (amountPaidInput && (!amountPaidInput.value || amountAutoSource === "monthly")) {
+                amountPaidInput.value = defaultAdmissionFee;
+                amountAutoSource = "admission";
+            }
         }
         updatePayableSummary();
     }
@@ -500,6 +505,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (amountPaidInput) {
         amountPaidInput.addEventListener("input", () => {
             amountManuallyEdited = true;
+            amountAutoSource = "manual";
             updatePayableSummary();
         });
     }
@@ -507,6 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".js-months-preset").forEach((btn) => {
         btn.addEventListener("click", () => {
             amountManuallyEdited = false;
+            amountAutoSource = "monthly";
             setMode("record_monthly");
             if (monthsInput) {
                 monthsInput.value = btn.dataset.months;
@@ -519,6 +526,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".js-load-settle").forEach((btn) => {
         btn.addEventListener("click", () => {
             amountManuallyEdited = false;
+            amountAutoSource = "settle";
             setMode("settle_dues");
             if (studentSelect) studentSelect.value = btn.dataset.student || "";
             if (courseSelect) courseSelect.value = btn.dataset.course || "";

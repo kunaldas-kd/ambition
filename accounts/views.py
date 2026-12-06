@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 def _client_ip(request) -> str:
-    return request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", "unknown")
+    return (request.META.get("REMOTE_ADDR") or "unknown").strip()
 
 
 def _redirect_for_user(user: User):
@@ -87,6 +87,7 @@ def _portal_login(
         if form.is_valid():
             user = form.get_user()
             if user.role not in allowed_roles:
+                cache.set(rate_key, attempts + 1, timeout=300)
                 AuditLog.record(
                     user,
                     "PORTAL_LOGIN_BLOCKED",
@@ -139,7 +140,9 @@ def login_view(request):
 def _is_institute_admin_registered() -> bool:
     """Return True once the institute / first non-demo administrator has registered."""
     return (
-        Institution.objects.filter(admin_user__isnull=False).exists()
+        Institution.objects.filter(admin_user__isnull=False)
+        .exclude(admin_user__email__endswith="@ambition.demo")
+        .exists()
         or User.objects.filter(role__in=[User.Role.ADMIN, User.Role.SUPER_ADMIN])
         .exclude(email__endswith="@ambition.demo")
         .exists()
@@ -236,17 +239,30 @@ def register_view(request):
                     whatsapp_number=form.cleaned_data["mobile_number"],
                 )
                 opt_in = form.cleaned_data.get("marketing_opt_in", False)
-                CommunicationConsent.objects.create(
-                    user=user,
-                    contact_name=form.cleaned_data["full_name"],
-                    email=user.email,
-                    mobile_number=form.cleaned_data["mobile_number"],
-                    allow_email=opt_in,
-                    allow_whatsapp=opt_in,
-                    allow_sms=False,
-                    opted_out=not opt_in,
-                    consent_source="student_registration",
+                existing_consent = (
+                    CommunicationConsent.objects.filter(email__iexact=user.email).first()
+                    or CommunicationConsent.objects.filter(mobile_number=form.cleaned_data["mobile_number"]).first()
                 )
+                if existing_consent and not existing_consent.user_id:
+                    existing_consent.user = user
+                    existing_consent.contact_name = form.cleaned_data["full_name"]
+                    if not existing_consent.opted_out:
+                        existing_consent.allow_email = opt_in
+                        existing_consent.allow_whatsapp = opt_in
+                        existing_consent.opted_out = not opt_in
+                    existing_consent.save()
+                else:
+                    CommunicationConsent.objects.create(
+                        user=user,
+                        contact_name=form.cleaned_data["full_name"],
+                        email=user.email,
+                        mobile_number=form.cleaned_data["mobile_number"],
+                        allow_email=opt_in,
+                        allow_whatsapp=opt_in,
+                        allow_sms=False,
+                        opted_out=not opt_in,
+                        consent_source="student_registration",
+                    )
                 AuditLog.record(user, "STUDENT_REGISTERED", f"New student registered: {user.email}", "User", user.id)
 
             login(request, user)
@@ -292,6 +308,13 @@ def admin_register_view(request):
         form = AdminRegistrationForm(request.POST, request.FILES)
         if form.is_valid():
             with transaction.atomic():
+                if _is_institute_admin_registered():
+                    return render(
+                        request,
+                        "accounts/admin_register.html",
+                        {"form": AdminRegistrationForm(), "registration_closed": True},
+                        status=403,
+                    )
                 admin_email = form.cleaned_data["email"]
                 mobile = form.cleaned_data["mobile_number"]
                 site = SiteSetting.get_solo()

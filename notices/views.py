@@ -16,11 +16,9 @@ def exam_updates_view(request):
     category_slug = (request.GET.get("category") or "").strip()
     keyword = (request.GET.get("q") or "").strip()
 
-    notices = Notice.objects.select_related("category").filter(is_published=True)
+    notices = Notice.objects.select_related("category").filter(is_published=True).exclude(status=Notice.Status.ARCHIVED)
     if status_filter:
         notices = notices.filter(status=status_filter)
-    else:
-        notices = notices.exclude(status=Notice.Status.ARCHIVED)
     if category_slug:
         notices = notices.filter(category__slug=category_slug)
     if keyword:

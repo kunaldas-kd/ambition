@@ -70,7 +70,7 @@ def course_detail_view(request, slug):
     if not selected_syllabus:
         selected_syllabus = next(
             (v for v in published_versions if v.status == SyllabusVersion.Status.PUBLISHED),
-            None,
+            published_versions[0] if published_versions else None,
         )
 
     faculty_members = course.faculty_members.filter(is_published=True, is_verified=True)
@@ -104,7 +104,10 @@ def syllabus_directory_view(request):
 def _get_accessible_syllabus_pdf(request, version_id) -> SyllabusVersion:
     syllabus = get_object_or_404(SyllabusVersion.objects.select_related("course"), pk=version_id)
     user = request.user
-    is_staff = bool(user.is_authenticated and getattr(user, "is_content_staff", False))
+    is_staff = bool(
+        user.is_authenticated
+        and (getattr(user, "is_admin_staff", False) or getattr(user, "is_content_manager", False))
+    )
     is_enrolled = bool(
         user.is_authenticated
         and getattr(user, "is_student_user", False)
@@ -116,7 +119,7 @@ def _get_accessible_syllabus_pdf(request, version_id) -> SyllabusVersion:
     )
     if not is_staff:
         allowed_status = syllabus.status in {SyllabusVersion.Status.PUBLISHED, SyllabusVersion.Status.ARCHIVED}
-        if not allowed_status or (not syllabus.course.is_published and not is_enrolled):
+        if not allowed_status or not syllabus.course.is_active or (not syllabus.course.is_published and not is_enrolled):
             raise Http404("Syllabus PDF is not available.")
     if not syllabus.syllabus_pdf or not os.path.exists(syllabus.syllabus_pdf.path):
         raise Http404("Syllabus PDF file is not available yet.")

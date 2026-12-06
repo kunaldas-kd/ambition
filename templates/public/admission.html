@@ -77,16 +77,19 @@
                                 {% if form.interested_exam.errors %}<div class="text-danger small mt-1">{{ form.interested_exam.errors|striptags }}</div>{% endif %}
                             </div>
                             <div class="col-md-6">
-                                <label for="{{ form.preferred_course.id_for_label }}" class="form-label fw-semibold">Preferred Course *</label>
+                                <label for="{{ form.preferred_course.id_for_label }}" class="form-label fw-semibold">Preferred Course (Optional)</label>
                                 {{ form.preferred_course }}
+                                {% if form.preferred_course.errors %}<div class="text-danger small mt-1">{{ form.preferred_course.errors|striptags }}</div>{% endif %}
                             </div>
                             <div class="col-md-6">
                                 <label for="{{ form.learning_mode.id_for_label }}" class="form-label fw-semibold">Preferred Learning Mode *</label>
                                 {{ form.learning_mode }}
+                                {% if form.learning_mode.errors %}<div class="text-danger small mt-1">{{ form.learning_mode.errors|striptags }}</div>{% endif %}
                             </div>
                             <div class="col-12">
                                 <label for="{{ form.message.id_for_label }}" class="form-label fw-semibold">Message (Optional)</label>
                                 {{ form.message }}
+                                {% if form.message.errors %}<div class="text-danger small mt-1">{{ form.message.errors|striptags }}</div>{% endif %}
                             </div>
                             <div class="col-12">
                                 <div class="form-check">

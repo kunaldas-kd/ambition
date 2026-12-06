@@ -58,7 +58,7 @@ def student_dashboard_view(request):
         recipient_user=request.user,
         notification_type=NotificationLog.NotificationType.CLASS_REMINDER,
         class_session__session_date=tomorrow,
-    ).select_related("class_session", "class_session__subject")[:5]
+    ).exclude(status=NotificationLog.Status.FAILED).select_related("class_session", "class_session__subject")[:5]
 
     materials = Material.objects.filter(is_active=True).filter(
         Q(course_id__in=course_ids) | Q(is_public=True)
@@ -123,7 +123,9 @@ def student_courses_view(request):
 def student_syllabus_view(request, course_id):
     student = _get_student_or_403(request)
     has_access = Enrolment.objects.filter(
-        student=student, course_id=course_id, status=Enrolment.Status.ACTIVE
+        student=student,
+        course_id=course_id,
+        status__in=[Enrolment.Status.ACTIVE, Enrolment.Status.COMPLETED],
     ).exists()
     course = get_object_or_404(Course, pk=course_id, is_active=True)
     if not has_access and not course.is_published:
@@ -139,7 +141,10 @@ def student_syllabus_view(request, course_id):
     if ver_label:
         selected_version = next((v for v in versions if v.version_label == ver_label), None)
     if not selected_version:
-        selected_version = next((v for v in versions if v.status == SyllabusVersion.Status.PUBLISHED), None)
+        selected_version = next(
+            (v for v in versions if v.status == SyllabusVersion.Status.PUBLISHED),
+            versions[0] if versions else None,
+        )
 
     return render(
         request,
@@ -158,10 +163,19 @@ def student_syllabus_view(request, course_id):
 @require_http_methods(["POST"])
 def toggle_topic_progress_api(request, course_id, topic_id):
     student = _get_student_or_403(request)
+    course = get_object_or_404(Course, pk=course_id, is_active=True)
+    has_access = Enrolment.objects.filter(
+        student=student,
+        course_id=course_id,
+        status__in=[Enrolment.Status.ACTIVE, Enrolment.Status.COMPLETED],
+    ).exists()
+    if not has_access and not course.is_published:
+        return JsonResponse({"error": "You are not enrolled in this course."}, status=403)
     topic = get_object_or_404(
         SyllabusTopic.objects.select_related("chapter__syllabus_version"),
         pk=topic_id,
         chapter__syllabus_version__course_id=course_id,
+        chapter__syllabus_version__status__in=[SyllabusVersion.Status.PUBLISHED, SyllabusVersion.Status.ARCHIVED],
     )
     prog, created = StudentTopicProgress.objects.get_or_create(
         student=student,
@@ -195,7 +209,13 @@ def toggle_topic_progress_api(request, course_id, topic_id):
 def student_timetable_view(request):
     student = _get_student_or_403(request)
     batch_ids = list(
-        Enrolment.objects.filter(student=student, status=Enrolment.Status.ACTIVE, batch__isnull=False)
+        Enrolment.objects.filter(
+            student=student,
+            status=Enrolment.Status.ACTIVE,
+            batch__isnull=False,
+            batch__is_archived=False,
+            batch__is_active=True,
+        )
         .values_list("batch_id", flat=True)
     )
     today = timezone.localdate()
@@ -275,15 +295,15 @@ def student_payments_view(request):
 def student_notifications_view(request):
     student = _get_student_or_403(request)
     pref = NotificationPreference.for_user(request.user)
-    consent, _ = CommunicationConsent.objects.get_or_create(
-        user=request.user,
-        defaults={
-            "contact_name": student.full_name,
-            "email": request.user.email,
-            "mobile_number": student.mobile,
-            "consent_source": "student_portal",
-        },
-    )
+    consent = CommunicationConsent.objects.filter(user=request.user).order_by("-updated_at", "-id").first()
+    if not consent:
+        consent = CommunicationConsent.objects.create(
+            user=request.user,
+            contact_name=student.full_name,
+            email=request.user.email,
+            mobile_number=student.mobile,
+            consent_source="student_portal",
+        )
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -310,13 +330,20 @@ def student_notifications_view(request):
                 pref.whatsapp_number = ""
             pref.save()
 
-            # Separate marketing consent preferences
-            consent.allow_email = bool(request.POST.get("marketing_email"))
-            consent.allow_whatsapp = bool(request.POST.get("marketing_whatsapp"))
-            consent.allow_sms = bool(request.POST.get("marketing_sms"))
-            consent.opted_out = not (consent.allow_email or consent.allow_whatsapp or consent.allow_sms)
-            consent.opted_out_at = timezone.now() if consent.opted_out else None
-            consent.save()
+            # Separate marketing consent preferences (sync across any duplicate rows for this user)
+            allow_email = bool(request.POST.get("marketing_email"))
+            allow_wa = bool(request.POST.get("marketing_whatsapp"))
+            allow_sms = bool(request.POST.get("marketing_sms"))
+            opted_out = not (allow_email or allow_wa or allow_sms)
+            opted_out_at = timezone.now() if opted_out else None
+            CommunicationConsent.objects.filter(user=request.user).update(
+                allow_email=allow_email,
+                allow_whatsapp=allow_wa,
+                allow_sms=allow_sms,
+                opted_out=opted_out,
+                opted_out_at=opted_out_at,
+            )
+            consent.refresh_from_db()
             messages.success(request, "Communication and reminder preferences updated.")
         return redirect("students:notifications")
 
@@ -370,6 +397,13 @@ def student_profile_view(request):
         request.user.full_name = full_name
         request.user.mobile_number = normalized_mobile
         request.user.save(update_fields=["full_name", "mobile_number", "updated_at"])
+        pref = NotificationPreference.for_user(request.user)
+        pref.whatsapp_number = normalized_mobile
+        pref.save(update_fields=["whatsapp_number", "updated_at"])
+        CommunicationConsent.objects.filter(user=request.user).update(
+            contact_name=full_name,
+            mobile_number=normalized_mobile,
+        )
         messages.success(request, "Profile updated successfully.")
         return redirect("students:profile")
 

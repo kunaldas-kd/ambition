@@ -66,3 +66,24 @@ def validate_favicon_file(file_obj):
         )
     if file_obj.size > 2 * 1024 * 1024:
         raise ValidationError("Favicon size must not exceed 2 MB.")
+
+
+def parse_int_id(value) -> int | None:
+    """Safely parse a positive integer ID from request params; return None if invalid."""
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw or not raw.isdigit():
+        return None
+    val = int(raw)
+    return val if val > 0 else None
+
+
+def sanitize_csv_cell(value):
+    """Neutralize spreadsheet formula-injection prefixes in CSV exports."""
+    if value is None:
+        return ""
+    s = str(value)
+    if s and s[0] in {"=", "+", "-", "@", "\t", "\r"}:
+        return "'" + s
+    return s

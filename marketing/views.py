@@ -26,8 +26,7 @@ def opt_out_view(request, token):
             consent.allow_whatsapp = bool(request.POST.get("allow_whatsapp"))
             consent.allow_sms = bool(request.POST.get("allow_sms"))
             consent.opted_out = not (consent.allow_email or consent.allow_whatsapp or consent.allow_sms)
-            if not consent.opted_out:
-                consent.opted_out_at = None
+            consent.opted_out_at = timezone.now() if consent.opted_out else None
             consent.save()
             messages.success(request, "Your promotional communication preferences have been updated.")
         return redirect("marketing:opt_out", token=token)
@@ -38,6 +37,6 @@ def opt_out_view(request, token):
 def campaign_track_view(request, slug):
     campaign = get_object_or_404(MarketingCampaign, tracking_slug=slug)
     MarketingCampaign.objects.filter(pk=campaign.pk).update(click_count=F("click_count") + 1)
-    if campaign.target_course:
+    if campaign.target_course and campaign.target_course.is_published and campaign.target_course.is_active:
         return redirect("courses:detail", slug=campaign.target_course.slug)
     return redirect("admissions:admission")

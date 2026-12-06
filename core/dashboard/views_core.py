@@ -5,7 +5,7 @@ import json
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Count, Q, Sum
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -16,6 +16,7 @@ from admissions.models import Enquiry
 from assessments.models import MockTest, TestAttempt
 from core.models import AuditLog, FAQ, Institution, SiteSetting, Testimonial
 from core.permissions import STAFF_ROLES, role_required
+from core.validators import parse_int_id, sanitize_csv_cell
 from courses.models import Course, SyllabusVersion
 from marketing.models import MarketingCampaign
 from materials.models import Material
@@ -64,7 +65,11 @@ def dashboard_home_view(request):
     }
 
     total_collected = (
-        PaymentRecord.objects.aggregate(total=Sum("amount_paid"))["total"] if is_ops else None
+        PaymentRecord.objects.filter(
+            status__in=[PaymentRecord.Status.PAID, PaymentRecord.Status.PARTIAL]
+        ).aggregate(total=Sum("amount_paid"))["total"]
+        if is_ops
+        else None
     )
     reminders_today = (
         NotificationLog.objects.filter(
@@ -93,17 +98,17 @@ def dashboard_home_view(request):
         "total_collected": total_collected,
         "campaigns_count": MarketingCampaign.objects.count(),
         "reminders_today": reminders_today,
-        "recent_enquiries": Enquiry.objects.select_related("preferred_course")[:5],
+        "recent_enquiries": Enquiry.objects.select_related("preferred_course")[:5] if is_ops else Enquiry.objects.none(),
         "upcoming_classes": ClassSession.objects.select_related("batch", "subject")
         .filter(session_date__gte=today)
         .order_by("session_date", "start_time")[:5],
-        "recent_logs": AuditLog.objects.select_related("actor")[:8],
+        "recent_logs": AuditLog.objects.select_related("actor")[:8] if is_ops else AuditLog.objects.none(),
         "home_chart_data": home_chart,
     }
     return render(request, "admin_dashboard/home.html", context)
 
 
-@role_required(*STAFF_ROLES)
+@role_required(*MARKETING_ROLES)
 def reports_view(request):
     # Marketing Managers can view campaign & enquiry summary metrics without private student academic tables
     enquiry_stats = list(Enquiry.objects.values("status").annotate(count=Count("id")).order_by("status"))
@@ -140,7 +145,9 @@ def reports_view(request):
                 1,
             ),
         }
-        payment_summary = PaymentRecord.objects.aggregate(
+        payment_summary = PaymentRecord.objects.filter(
+            status__in=[PaymentRecord.Status.PAID, PaymentRecord.Status.PARTIAL]
+        ).aggregate(
             collected=Sum("amount_paid"),
             billed=Sum("total_fee"),
         )
@@ -179,6 +186,8 @@ def reports_view(request):
 
 @role_required(*OPS_ROLES)
 def export_report_csv_view(request, report_type):
+    if report_type not in {"enquiries", "reminders", "marketing"}:
+        raise Http404("Unknown report type.")
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = f'attachment; filename="ambition_{report_type}_report.csv"'
     writer = csv.writer(response)
@@ -186,15 +195,42 @@ def export_report_csv_view(request, report_type):
     if report_type == "enquiries":
         writer.writerow(["ID", "Student Name", "Mobile", "Exam Interest", "Course", "Mode", "Status", "Created At"])
         for e in Enquiry.objects.select_related("preferred_course"):
-            writer.writerow([e.id, e.student_name, e.mobile_number, e.interested_exam, e.course_display, e.learning_mode, e.status, e.created_at])
+            writer.writerow([
+                e.id,
+                sanitize_csv_cell(e.student_name),
+                sanitize_csv_cell(e.mobile_number),
+                sanitize_csv_cell(e.interested_exam),
+                sanitize_csv_cell(e.course_display),
+                e.learning_mode,
+                e.status,
+                e.created_at,
+            ])
     elif report_type == "reminders":
         writer.writerow(["ID", "Student", "Channel", "Recipient", "Status", "Provider", "Sent At"])
         for n in NotificationLog.objects.select_related("recipient_user"):
-            writer.writerow([n.id, n.recipient_user.display_name, n.channel, n.recipient_address, n.status, n.provider_name, n.sent_at])
+            writer.writerow([
+                n.id,
+                sanitize_csv_cell(n.recipient_user.display_name),
+                n.channel,
+                sanitize_csv_cell(n.recipient_address),
+                n.status,
+                sanitize_csv_cell(n.provider_name),
+                n.sent_at,
+            ])
     else:
         writer.writerow(["Campaign", "Type", "Segment", "Channel", "Status", "Targeted", "Sent", "Failed", "Simulation"])
         for c in MarketingCampaign.objects.all():
-            writer.writerow([c.name, c.campaign_type, c.audience_segment, c.channel, c.status, c.total_targeted, c.sent_count, c.failed_count, c.is_simulation])
+            writer.writerow([
+                sanitize_csv_cell(c.name),
+                c.campaign_type,
+                c.audience_segment,
+                c.channel,
+                c.status,
+                c.total_targeted,
+                c.sent_count,
+                c.failed_count,
+                c.is_simulation,
+            ])
 
     return response
 
@@ -306,14 +342,10 @@ def ambition_setup_view(request):
 @require_http_methods(["GET", "POST"])
 def site_settings_view(request):
     site = SiteSetting.get_solo()
-    edit_faq_id = request.GET.get("edit_faq") or request.POST.get("faq_id")
-    edit_testimonial_id = request.GET.get("edit_testimonial") or request.POST.get("testimonial_id")
-    editing_faq = get_object_or_404(FAQ, pk=edit_faq_id) if (request.GET.get("edit_faq") and edit_faq_id) else None
-    editing_testimonial = (
-        get_object_or_404(Testimonial, pk=edit_testimonial_id)
-        if (request.GET.get("edit_testimonial") and edit_testimonial_id)
-        else None
-    )
+    edit_faq_id = parse_int_id(request.GET.get("edit_faq"))
+    edit_testimonial_id = parse_int_id(request.GET.get("edit_testimonial"))
+    editing_faq = get_object_or_404(FAQ, pk=edit_faq_id) if edit_faq_id else None
+    editing_testimonial = get_object_or_404(Testimonial, pk=edit_testimonial_id) if edit_testimonial_id else None
 
     site_form = SiteSettingForm(instance=site)
     fee_form = SiteFeeSettingsForm(instance=site)
@@ -350,7 +382,7 @@ def site_settings_view(request):
                 return redirect("dashboard:settings")
             messages.error(request, "Could not update fee defaults. Please check the entered amounts.")
         elif action in {"add_faq", "save_faq"}:
-            fid = request.POST.get("faq_id")
+            fid = parse_int_id(request.POST.get("faq_id"))
             target_faq = get_object_or_404(FAQ, pk=fid) if fid else None
             editing_faq = target_faq
             faq_form = FAQForm(request.POST, instance=target_faq)
@@ -366,12 +398,13 @@ def site_settings_view(request):
                 messages.success(request, "FAQ updated." if target_faq else "FAQ added.")
                 return redirect("dashboard:settings")
         elif action == "delete_faq":
-            faq = get_object_or_404(FAQ, pk=request.POST.get("faq_id"))
+            fid = parse_int_id(request.POST.get("faq_id"))
+            faq = get_object_or_404(FAQ, pk=fid)
             faq.delete()
             messages.info(request, "FAQ removed.")
             return redirect("dashboard:settings")
         elif action in {"add_testimonial", "save_testimonial"}:
-            tid = request.POST.get("testimonial_id")
+            tid = parse_int_id(request.POST.get("testimonial_id"))
             target_t = get_object_or_404(Testimonial, pk=tid) if tid else None
             editing_testimonial = target_t
             testimonial_form = TestimonialForm(request.POST, request.FILES, instance=target_t)
@@ -383,18 +416,30 @@ def site_settings_view(request):
                 messages.success(request, "Testimonial updated." if target_t else "Testimonial saved.")
                 return redirect("dashboard:settings")
         elif action == "delete_testimonial":
-            t = get_object_or_404(Testimonial, pk=request.POST.get("testimonial_id"))
+            tid = parse_int_id(request.POST.get("testimonial_id"))
+            t = get_object_or_404(Testimonial, pk=tid)
             t.delete()
             messages.info(request, "Testimonial deleted.")
             return redirect("dashboard:settings")
         elif action == "update_user_role":
             if not request.user.is_super_admin:
                 raise PermissionDenied("Only Super Admin can modify staff roles.")
-            target_user = get_object_or_404(User, pk=request.POST.get("user_id"))
+            uid = parse_int_id(request.POST.get("user_id"))
+            target_user = get_object_or_404(User, pk=uid)
+            if target_user.is_superuser:
+                messages.error(request, f"Cannot change role of superuser account '{target_user.email}'.")
+                return redirect("dashboard:settings")
             new_role = request.POST.get("role")
             if new_role in dict(User.Role.choices):
                 target_user.role = new_role
                 target_user.save()
+                if new_role == User.Role.STUDENT and not hasattr(target_user, "student_profile"):
+                    StudentProfile.objects.create(
+                        user=target_user,
+                        full_name=target_user.display_name,
+                        mobile=target_user.mobile_number or "9000000000",
+                        privacy_acknowledged_at=timezone.now(),
+                    )
                 AuditLog.record(request, "USER_ROLE_CHANGED", f"Changed {target_user.email} role to {new_role}", "User", target_user.id)
                 messages.success(request, f"Updated role for {target_user.email}.")
             return redirect("dashboard:settings")

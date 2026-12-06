@@ -15,6 +15,7 @@ from admissions.models import Enquiry
 from assessments.models import MockTest, Question, TestAttempt
 from core.models import AuditLog, SiteSetting
 from core.permissions import role_required
+from core.validators import parse_int_id
 from courses.models import Course
 from marketing.models import CommunicationConsent
 from notifications.models import NotificationPreference
@@ -93,7 +94,7 @@ def _record_admission_fee(
 @role_required(*OPS_ROLES)
 @require_http_methods(["GET", "POST"])
 def students_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     editing_student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=edit_id) if edit_id else None
     if editing_student:
         latest_enr = (
@@ -123,7 +124,7 @@ def students_manage_view(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "edit_student":
-            editing_student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=request.POST.get("student_id"))
+            editing_student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=parse_int_id(request.POST.get("student_id")))
             form = AdminStudentEditForm(request.POST, student_instance=editing_student)
             if form.is_valid():
                 with transaction.atomic():
@@ -145,15 +146,28 @@ def students_manage_view(request):
                     editing_student.address = form.cleaned_data.get("address", "")
                     editing_student.is_active = form.cleaned_data["is_active"]
                     editing_student.save()
-                    _sync_student_course_and_batch(editing_student, selected_course, selected_batch)
+                    enr = _sync_student_course_and_batch(editing_student, selected_course, selected_batch)
+                    adm_amt = form.cleaned_data.get("admission_fee")
+                    adm_pr = None
+                    if adm_amt and adm_amt > 0:
+                        adm_pr = _record_admission_fee(
+                            student=editing_student,
+                            course=selected_course,
+                            enrolment=enr,
+                            amount=adm_amt,
+                            method=form.cleaned_data.get("admission_fee_method") or PaymentRecord.Method.CASH,
+                            reference=form.cleaned_data.get("admission_fee_reference") or "",
+                            recorded_by=request.user,
+                        )
                     AuditLog.record(request, "STUDENT_UPDATED", f"Admin updated student {editing_student.student_code}", "StudentProfile", editing_student.id)
-                messages.success(request, f"Student '{editing_student.full_name}' updated.")
+                extra_msg = f" Admission Fee {adm_pr.receipt_number} recorded." if adm_pr else ""
+                messages.success(request, f"Student '{editing_student.full_name}' updated.{extra_msg}")
                 return redirect("dashboard:students")
         elif action == "assign_batch":
-            student = get_object_or_404(StudentProfile, pk=request.POST.get("student_id"))
-            batch_id_val = request.POST.get("batch_id") or None
+            student = get_object_or_404(StudentProfile, pk=parse_int_id(request.POST.get("student_id")))
+            batch_id_val = parse_int_id(request.POST.get("batch_id"))
             batch_obj = get_object_or_404(Batch.objects.select_related("course"), pk=batch_id_val) if batch_id_val else None
-            enr_id_val = request.POST.get("enrolment_id")
+            enr_id_val = parse_int_id(request.POST.get("enrolment_id"))
             if enr_id_val:
                 enr = get_object_or_404(Enrolment, pk=enr_id_val, student=student)
                 if batch_obj and batch_obj.course_id != enr.course_id:
@@ -215,7 +229,7 @@ def students_manage_view(request):
                     messages.success(request, f"Student '{student.full_name}' created ({student.student_code}).")
                 return redirect("dashboard:students")
         elif action == "toggle_active":
-            student = get_object_or_404(StudentProfile, pk=request.POST.get("student_id"))
+            student = get_object_or_404(StudentProfile, pk=parse_int_id(request.POST.get("student_id")))
             student.is_active = not student.is_active
             student.save(update_fields=["is_active", "updated_at"])
             student.user.is_active = student.is_active
@@ -225,21 +239,23 @@ def students_manage_view(request):
             return redirect("dashboard:students")
 
     q = (request.GET.get("q") or "").strip()
-    course_id = request.GET.get("course") or ""
-    batch_id = request.GET.get("batch") or ""
+    course_id = (request.GET.get("course") or "").strip()
+    course_id_int = parse_int_id(course_id)
+    batch_id = (request.GET.get("batch") or "").strip()
+    batch_id_int = parse_int_id(batch_id)
     qs = StudentProfile.objects.select_related("user", "course_interest").prefetch_related("enrolments__course", "enrolments__batch")
     if q:
         qs = qs.filter(Q(full_name__icontains=q) | Q(mobile__icontains=q) | Q(student_code__icontains=q) | Q(user__email__icontains=q))
-    if course_id:
-        qs = qs.filter(Q(enrolments__course_id=course_id) | Q(course_interest_id=course_id)).distinct()
+    if course_id_int:
+        qs = qs.filter(Q(enrolments__course_id=course_id_int) | Q(course_interest_id=course_id_int)).distinct()
     if batch_id == "unassigned":
         qs = qs.filter(Q(enrolments__isnull=True) | Q(enrolments__batch__isnull=True)).distinct()
-    elif batch_id:
-        qs = qs.filter(enrolments__batch_id=batch_id).distinct()
+    elif batch_id_int:
+        qs = qs.filter(enrolments__batch_id=batch_id_int).distinct()
 
     batches_qs = Batch.objects.filter(is_archived=False).select_related("course")
-    if course_id:
-        filter_batches = batches_qs.filter(course_id=course_id)
+    if course_id_int:
+        filter_batches = batches_qs.filter(course_id=course_id_int)
     else:
         filter_batches = batches_qs
 
@@ -264,15 +280,15 @@ def students_manage_view(request):
 @role_required(*OPS_ROLES)
 @require_http_methods(["GET", "POST"])
 def enrolments_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     editing = get_object_or_404(Enrolment, pk=edit_id) if edit_id else None
     form = EnrolmentForm(instance=editing)
 
     if request.method == "POST":
         action = request.POST.get("action", "create")
         if action == "update_enrolment":
-            enr = get_object_or_404(Enrolment.objects.select_related("course"), pk=request.POST.get("enrolment_id"))
-            batch_id_val = request.POST.get("batch_id") or None
+            enr = get_object_or_404(Enrolment.objects.select_related("course"), pk=parse_int_id(request.POST.get("enrolment_id")))
+            batch_id_val = parse_int_id(request.POST.get("batch_id"))
             if batch_id_val:
                 batch_obj = get_object_or_404(Batch.objects.select_related("course"), pk=batch_id_val)
                 if batch_obj.course_id != enr.course_id:
@@ -289,12 +305,12 @@ def enrolments_manage_view(request):
             return redirect("dashboard:enrolments")
         if action == "delete_enrolment":
             try:
-                get_object_or_404(Enrolment, pk=request.POST.get("enrolment_id")).delete()
+                get_object_or_404(Enrolment, pk=parse_int_id(request.POST.get("enrolment_id"))).delete()
                 messages.info(request, "Enrolment deleted.")
             except ProtectedError:
                 messages.warning(request, "This enrolment has linked records and cannot be deleted.")
             return redirect("dashboard:enrolments")
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(Enrolment, pk=target_id) if target_id else None
         editing = target
         form = EnrolmentForm(request.POST, instance=target)
@@ -327,12 +343,12 @@ def enrolments_manage_view(request):
 @role_required(*OPS_ROLES)
 @require_http_methods(["GET", "POST"])
 def enquiries_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     editing_enquiry = get_object_or_404(Enquiry, pk=edit_id) if edit_id else None
     edit_form = AdminEnquiryEditForm(instance=editing_enquiry) if editing_enquiry else None
 
     if request.method == "POST":
-        enquiry = get_object_or_404(Enquiry, pk=request.POST.get("enquiry_id"))
+        enquiry = get_object_or_404(Enquiry, pk=parse_int_id(request.POST.get("enquiry_id")))
         action = request.POST.get("action")
         if action == "save_enquiry":
             editing_enquiry = enquiry
@@ -352,7 +368,7 @@ def enquiries_manage_view(request):
             if new_status in dict(Enquiry.Status.choices):
                 enquiry.status = new_status
             enquiry.internal_notes = (request.POST.get("internal_notes") or "").strip()
-            assigned_id = request.POST.get("assigned_to") or None
+            assigned_id = parse_int_id(request.POST.get("assigned_to"))
             if assigned_id:
                 staff_user = User.objects.filter(
                     pk=assigned_id,
@@ -368,8 +384,8 @@ def enquiries_manage_view(request):
             if enquiry.converted_student:
                 messages.info(request, "This enquiry is already linked to a student profile.")
             else:
-                course_id = request.POST.get("convert_course_id") or (enquiry.preferred_course_id if enquiry.preferred_course_id else None)
-                batch_id = request.POST.get("convert_batch_id") or None
+                course_id = parse_int_id(request.POST.get("convert_course_id")) or (enquiry.preferred_course_id if enquiry.preferred_course_id else None)
+                batch_id = parse_int_id(request.POST.get("convert_batch_id"))
                 course_obj = Course.objects.filter(pk=course_id).first() if course_id else None
                 batch_obj = Batch.objects.select_related("course").filter(pk=batch_id).first() if batch_id else None
                 if batch_obj and not course_obj:
@@ -393,6 +409,9 @@ def enquiries_manage_view(request):
                 with transaction.atomic():
                     email = enquiry.email.strip().lower() if enquiry.email else f"student.{enquiry.mobile_number}@ambition.local"
                     user = User.objects.filter(email__iexact=email).first()
+                    if user and user.role != User.Role.STUDENT:
+                        messages.error(request, f"Email '{email}' belongs to a {user.get_role_display()} account and cannot be converted to a Student.")
+                        return redirect("dashboard:enquiries")
                     if not user:
                         user = User.objects.create_user(
                             email=email,
@@ -418,9 +437,17 @@ def enquiries_manage_view(request):
                             course=course_obj,
                             defaults={"batch": batch_obj, "status": Enrolment.Status.ACTIVE},
                         )
-                        if not created_enr and batch_obj and enr.batch_id != batch_obj.id:
-                            enr.batch = batch_obj
-                            enr.save(update_fields=["batch", "updated_at"])
+                        if not created_enr:
+                            updates = []
+                            if batch_obj and enr.batch_id != batch_obj.id:
+                                enr.batch = batch_obj
+                                updates.append("batch")
+                            if enr.status != Enrolment.Status.ACTIVE:
+                                enr.status = Enrolment.Status.ACTIVE
+                                updates.append("status")
+                            if updates:
+                                updates.append("updated_at")
+                                enr.save(update_fields=updates)
                     adm_pr = _record_admission_fee(
                         student=student,
                         course=course_obj,
@@ -433,7 +460,20 @@ def enquiries_manage_view(request):
                     enquiry.converted_student = student
                     enquiry.status = Enquiry.Status.ADMITTED
                     enquiry.save()
-                    CommunicationConsent.objects.filter(enquiry=enquiry, user__isnull=True).update(user=user)
+                    if not CommunicationConsent.objects.filter(user=user).exists():
+                        CommunicationConsent.objects.filter(enquiry=enquiry, user__isnull=True).update(user=user)
+                    else:
+                        # Avoid creating duplicate consent rows for the same user; keep enquiry attached cleanly
+                        existing_user_consent = CommunicationConsent.objects.filter(user=user).first()
+                        enq_consents = CommunicationConsent.objects.filter(enquiry=enquiry, user__isnull=True)
+                        if existing_user_consent and enq_consents.exists():
+                            if enq_consents.filter(opted_out=True).exists():
+                                existing_user_consent.opted_out = True
+                                existing_user_consent.allow_email = False
+                                existing_user_consent.allow_whatsapp = False
+                                existing_user_consent.allow_sms = False
+                                existing_user_consent.save()
+                            enq_consents.delete()
                     AuditLog.record(request, "ENQUIRY_CONVERTED", f"Converted enquiry #{enquiry.id} to student {student.student_code}", "Enquiry", enquiry.id)
                     extra_adm = f" Admission Fee {adm_pr.receipt_number} (INR {adm_pr.amount_paid}) recorded." if adm_pr else ""
                     messages.success(request, f"Converted enquiry to student '{student.full_name}' ({student.student_code}).{extra_adm}")
@@ -442,15 +482,16 @@ def enquiries_manage_view(request):
 
     q = (request.GET.get("q") or "").strip()
     status_filter = request.GET.get("status") or ""
-    course_filter = request.GET.get("course") or ""
+    course_filter = (request.GET.get("course") or "").strip()
+    course_filter_id = parse_int_id(course_filter)
 
     qs = Enquiry.objects.select_related("preferred_course", "assigned_to", "converted_student")
     if q:
         qs = qs.filter(Q(student_name__icontains=q) | Q(mobile_number__icontains=q) | Q(interested_exam__icontains=q))
     if status_filter:
         qs = qs.filter(status=status_filter)
-    if course_filter:
-        qs = qs.filter(preferred_course_id=course_filter)
+    if course_filter_id:
+        qs = qs.filter(preferred_course_id=course_filter_id)
 
     counts = {
         "total": Enquiry.objects.count(),
@@ -485,16 +526,16 @@ def enquiries_manage_view(request):
 @role_required(*CONTENT_OR_OPS)
 @require_http_methods(["GET", "POST"])
 def tests_manage_view(request):
-    edit_test_id = request.GET.get("edit_test")
-    edit_question_id = request.GET.get("edit_question")
+    edit_test_id = parse_int_id(request.GET.get("edit_test"))
+    edit_question_id = parse_int_id(request.GET.get("edit_question"))
     editing_test = get_object_or_404(MockTest, pk=edit_test_id) if edit_test_id else None
     editing_question = get_object_or_404(Question, pk=edit_question_id) if edit_question_id else None
 
-    test_id = request.GET.get("test") or request.POST.get("test_context") or request.POST.get("test_id")
+    test_id = parse_int_id(request.GET.get("test") or request.POST.get("test_context") or request.POST.get("test_id"))
     if editing_question and not test_id:
-        test_id = str(editing_question.mock_test_id)
+        test_id = editing_question.mock_test_id
     if editing_test and not test_id:
-        test_id = str(editing_test.id)
+        test_id = editing_test.id
     selected_test = MockTest.objects.filter(pk=test_id).first() if test_id else MockTest.objects.first()
 
     test_form = MockTestForm(instance=editing_test)
@@ -503,7 +544,7 @@ def tests_manage_view(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "save_test":
-            tid = request.POST.get("test_id")
+            tid = parse_int_id(request.POST.get("test_id"))
             target = get_object_or_404(MockTest, pk=tid) if tid else None
             editing_test = target
             test_form = MockTestForm(request.POST, instance=target)
@@ -512,22 +553,22 @@ def tests_manage_view(request):
                 messages.success(request, f"Mock test '{mt.title}' saved.")
                 return redirect(f"/dashboard/tests/?test={mt.id}")
         elif action == "delete_test":
-            mt = get_object_or_404(MockTest, pk=request.POST.get("test_id"))
+            mt = get_object_or_404(MockTest, pk=parse_int_id(request.POST.get("test_id")))
             title = mt.title
             mt.delete()
             messages.info(request, f"Mock test '{title}' deleted.")
             return redirect("dashboard:tests")
         elif action == "toggle_publish":
-            mt = get_object_or_404(MockTest, pk=request.POST.get("test_id"))
+            mt = get_object_or_404(MockTest, pk=parse_int_id(request.POST.get("test_id")))
             mt.is_published = not mt.is_published
             mt.save(update_fields=["is_published", "updated_at"])
             messages.success(request, f"Updated publish status for '{mt.title}'.")
             return redirect(f"/dashboard/tests/?test={mt.id}")
         elif action in {"add_question", "save_question"}:
-            qid = request.POST.get("question_id")
+            qid = parse_int_id(request.POST.get("question_id"))
             target_q = get_object_or_404(Question, pk=qid) if qid else None
             editing_question = target_q
-            mt = target_q.mock_test if target_q else get_object_or_404(MockTest, pk=request.POST.get("test_id"))
+            mt = target_q.mock_test if target_q else get_object_or_404(MockTest, pk=parse_int_id(request.POST.get("test_id")))
             question_form = QuestionForm(request.POST, instance=target_q)
             if question_form.is_valid():
                 q = question_form.save(commit=False)
@@ -537,7 +578,7 @@ def tests_manage_view(request):
                 messages.success(request, "Question updated in question bank." if target_q else "Question added to question bank.")
                 return redirect(f"/dashboard/tests/?test={mt.id}")
         elif action == "delete_question":
-            q = get_object_or_404(Question, pk=request.POST.get("question_id"))
+            q = get_object_or_404(Question, pk=parse_int_id(request.POST.get("question_id")))
             mt = q.mock_test
             q.delete()
             mt.recalculate_total_marks()
@@ -564,16 +605,16 @@ def tests_manage_view(request):
 @role_required(*CONTENT_OR_OPS)
 @require_http_methods(["GET", "POST"])
 def results_manage_view(request):
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     editing = get_object_or_404(PublishedResult, pk=edit_id) if edit_id else None
     form = PublishedResultForm(instance=editing)
     if request.method == "POST":
         action = request.POST.get("action", "save")
         if action == "delete":
-            get_object_or_404(PublishedResult, pk=request.POST.get("result_id")).delete()
+            get_object_or_404(PublishedResult, pk=parse_int_id(request.POST.get("result_id"))).delete()
             messages.info(request, "Published result deleted.")
             return redirect("dashboard:results")
-        target_id = request.POST.get("instance_id")
+        target_id = parse_int_id(request.POST.get("instance_id"))
         target = get_object_or_404(PublishedResult, pk=target_id) if target_id else None
         editing = target
         form = PublishedResultForm(request.POST, request.FILES, instance=target)
@@ -609,7 +650,7 @@ def payments_manage_view(request):
     site = SiteSetting.get_solo()
     monthly_initial = {"monthly_fee": site.default_monthly_fee} if site.default_monthly_fee and site.default_monthly_fee > 0 else {}
 
-    edit_id = request.GET.get("edit")
+    edit_id = parse_int_id(request.GET.get("edit"))
     instance = get_object_or_404(PaymentRecord, pk=edit_id) if edit_id else None
     form = PaymentRecordForm(instance=instance)
     monthly_form = MonthlyPaymentForm(initial=monthly_initial)
@@ -676,18 +717,20 @@ def payments_manage_view(request):
                 return redirect("dashboard:payments")
             messages.error(request, "Could not generate monthly fee dues. Please check the fields.")
         elif action == "settle_dues":
-            stu_pk = request.POST.get("student_id") or request.POST.get("student")
-            crs_pk = request.POST.get("course_id") or request.POST.get("course")
+            from decimal import Decimal, InvalidOperation
+
+            stu_pk = parse_int_id(request.POST.get("student_id") or request.POST.get("student"))
+            crs_pk = parse_int_id(request.POST.get("course_id") or request.POST.get("course"))
             if not stu_pk or not crs_pk:
                 messages.error(request, "Please select both a student and a course to settle pending arrears.")
             else:
                 stu = get_object_or_404(StudentProfile, pk=stu_pk)
                 crs = get_object_or_404(Course, pk=crs_pk)
                 raw_amt = (request.POST.get("amount_paid") or "").strip()
-                paid_arg = Decimal(raw_amt) if raw_amt else None
                 method = request.POST.get("payment_method") or PaymentRecord.Method.CASH
                 ref = (request.POST.get("payment_reference") or "").strip()
                 try:
+                    paid_arg = Decimal(raw_amt) if raw_amt else None
                     pr = settle_pending_monthly_dues(
                         student=stu,
                         course=crs,
@@ -705,18 +748,26 @@ def payments_manage_view(request):
                     )
                     messages.success(request, f"Settled {pr.coverage_label} for {stu.full_name} ({pr.receipt_number}).")
                     return redirect("dashboard:payments")
-                except Exception as exc:
-                    messages.error(request, str(exc))
+                except (InvalidOperation, ValueError) as exc:
+                    monthly_form = MonthlyPaymentForm(request.POST)
+                    messages.error(request, f"Could not settle pending dues: {exc}")
         else:
-            target_id = request.POST.get("instance_id")
+            target_id = parse_int_id(request.POST.get("instance_id"))
             target = get_object_or_404(PaymentRecord, pk=target_id) if target_id else None
             instance = target
             form = PaymentRecordForm(request.POST, instance=target)
             if form.is_valid():
-                p = form.save(commit=False)
-                if not p.recorded_by:
-                    p.recorded_by = request.user
-                p.save()
+                with transaction.atomic():
+                    p = form.save(commit=False)
+                    if not p.recorded_by:
+                        p.recorded_by = request.user
+                    p.save()
+                    if target and p.status in {PaymentRecord.Status.REFUNDED, PaymentRecord.Status.FAILED}:
+                        p.monthly_entries.update(
+                            amount_paid=Decimal("0.00"),
+                            status=MonthlyFeeSchedule.Status.PENDING,
+                            payment_record=None,
+                        )
                 AuditLog.record(
                     request,
                     "PAYMENT_RECORDED",

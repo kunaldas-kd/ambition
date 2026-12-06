@@ -1,4 +1,6 @@
 """Course, Category, Subject, and Digital Syllabus Management models."""
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -28,7 +30,13 @@ class Category(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            base = slugify(self.name) or f"category-{uuid.uuid4().hex[:6]}"
+            slug = base
+            idx = 1
+            while Category.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug = f"{base}-{idx}"
+                idx += 1
+            self.slug = slug
         super().save(*args, **kwargs)
 
     @property
@@ -91,7 +99,7 @@ class Course(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            base = slugify(self.title)
+            base = slugify(self.title) or f"course-{uuid.uuid4().hex[:6]}"
             slug = base
             idx = 1
             while Course.objects.filter(slug=slug).exclude(pk=self.pk).exists():
@@ -102,6 +110,11 @@ class Course(TimeStampedModel):
 
     @property
     def latest_published_syllabus(self):
+        cache = getattr(self, "_prefetched_objects_cache", None)
+        if cache and "syllabus_versions" in cache:
+            published = [v for v in cache["syllabus_versions"] if v.status == SyllabusVersion.Status.PUBLISHED]
+            published.sort(key=lambda v: (v.published_at or v.updated_at, v.updated_at), reverse=True)
+            return published[0] if published else None
         return (
             self.syllabus_versions.filter(status=SyllabusVersion.Status.PUBLISHED)
             .order_by("-published_at", "-updated_at")

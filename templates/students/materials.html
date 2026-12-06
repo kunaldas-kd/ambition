@@ -10,7 +10,11 @@
                 <div class="fw-semibold small">{{ m.title }}</div>
                 <div class="small text-muted">{{ m.course.title|default:"General" }} &bull; {{ m.file_type }}</div>
             </div>
+            {% if m.has_file %}
             <a href="{% url 'materials:download' m.id %}" class="btn btn-amb-primary btn-sm">Download</a>
+            {% else %}
+            <span class="badge text-bg-secondary">Unavailable</span>
+            {% endif %}
         </div>
     </div>
     {% empty %}

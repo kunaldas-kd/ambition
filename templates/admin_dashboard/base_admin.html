@@ -56,7 +56,9 @@
             <a class="amb-sidebar-link {% if cur == 'payments' or cur == 'payment_receipt' %}active{% endif %}" href="{% url 'dashboard:payments' %}"><i class="fa-solid fa-indian-rupee-sign"></i> Payments</a>
             {% endif %}
 
+            {% if user.is_admin_staff or user.is_marketing_manager %}
             <a class="amb-sidebar-link {% if cur == 'reports' %}active{% endif %}" href="{% url 'dashboard:reports' %}"><i class="fa-solid fa-chart-line"></i> Reports</a>
+            {% endif %}
 
             {% if user.is_admin_staff or user.is_content_manager %}
             <a class="amb-sidebar-link {% if cur == 'settings' %}active{% endif %}" href="{% url 'dashboard:settings' %}"><i class="fa-solid fa-gear"></i> Website Settings</a>

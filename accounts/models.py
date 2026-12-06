@@ -83,11 +83,19 @@ class User(AbstractUser):
 
     def save(self, *args, **kwargs):
         if not self.username and self.email:
-            self.username = self.email.split("@")[0]
+            base_username = self.email.split("@")[0] or "user"
+            username = base_username
+            counter = 1
+            while User.objects.filter(username=username).exclude(pk=self.pk).exists():
+                username = f"{base_username}{counter}"
+                counter += 1
+            self.username = username
         if self.is_superuser:
             self.role = self.Role.SUPER_ADMIN
         if self.role in {self.Role.SUPER_ADMIN, self.Role.ADMIN}:
             self.is_staff = True
+        else:
+            self.is_staff = False
         super().save(*args, **kwargs)
 
     @property

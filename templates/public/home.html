@@ -254,10 +254,15 @@
                 {% if results or testimonials %}
                 <div class="d-grid gap-3">
                     {% for r in results %}
-                    <div class="amb-card p-3 d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="fw-semibold small">{{ r.student_name }} {% if r.is_demo %}<span class="badge text-bg-warning text-dark ms-1">Sample</span>{% endif %}</div>
-                            <div class="small text-muted">{{ r.exam_name }} ({{ r.year }})</div>
+                    <div class="amb-card p-3 d-flex justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            {% if r.photo %}
+                            <img src="{{ r.photo.url }}" alt="{{ r.student_name }}" class="rounded-circle object-fit-cover border" style="width:36px; height:36px;">
+                            {% endif %}
+                            <div>
+                                <div class="fw-semibold small">{{ r.student_name }} {% if r.is_demo %}<span class="badge text-bg-warning text-dark ms-1">Sample</span>{% endif %}</div>
+                                <div class="small text-muted">{{ r.exam_name }} ({{ r.year }}){% if r.remarks %} &bull; {{ r.remarks|truncatechars:45 }}{% endif %}</div>
+                            </div>
                         </div>
                         <span class="amb-badge-soft">{{ r.rank_or_score }}</span>
                     </div>

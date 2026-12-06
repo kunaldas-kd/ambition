@@ -56,9 +56,13 @@
                         {% if mat.course %}{{ mat.course.title }} &bull; {% endif %}
                         {{ mat.published_at|date:"d M Y" }}
                     </div>
+                    {% if mat.has_file %}
                     <a href="{% url 'materials:download' mat.id %}" class="btn btn-outline-primary btn-sm">
                         <i class="fa-solid fa-download me-1"></i> Download Resource
                     </a>
+                    {% else %}
+                    <span class="btn btn-outline-secondary btn-sm disabled">File Pending Upload</span>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}

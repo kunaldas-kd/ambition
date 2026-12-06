@@ -216,7 +216,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Live topic search filter
+    // Live topic search filter (both roadmap and accordion views)
     const searchInput = document.getElementById("syllabus-topic-search");
     if (searchInput) {
         searchInput.addEventListener("input", () => {
@@ -225,15 +225,24 @@ document.addEventListener("DOMContentLoaded", () => {
                 const text = card.dataset.search || "";
                 card.classList.toggle("d-none", Boolean(q && !text.includes(q)));
             });
+            document.querySelectorAll("#syllabus-accordion-view .list-group-item").forEach((item) => {
+                const text = (item.textContent || "").toLowerCase();
+                item.classList.toggle("d-none", Boolean(q && !text.includes(q)));
+            });
         });
     }
 
     // Student completion progress toggle
-    const csrfInput = document.querySelector("[name=csrfmiddlewaretoken]");
+    function getCsrfToken() {
+        const csrfInput = document.querySelector("[name=csrfmiddlewaretoken]");
+        if (csrfInput && csrfInput.value) return csrfInput.value;
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    }
     document.querySelectorAll(".syllabus-progress-chk").forEach((chk) => {
         chk.addEventListener("change", async () => {
             const url = chk.dataset.toggleUrl;
-            const csrfToken = csrfInput ? csrfInput.value : "";
+            const csrfToken = getCsrfToken();
             const resp = await fetch(url, {
                 method: "POST",
                 headers: { "X-CSRFToken": csrfToken }

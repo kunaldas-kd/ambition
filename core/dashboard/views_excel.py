@@ -7,13 +7,14 @@ from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 
 from core.excel_io import EXCEL_MODULES, build_excel_template, import_excel_for_module
+from core.permissions import user_has_role
 
 
 def _get_authorized_spec(request, module: str):
     if module not in EXCEL_MODULES:
         raise Http404("Unknown Excel import module.")
     spec = EXCEL_MODULES[module]
-    if not request.user.is_authenticated or request.user.role not in spec.allowed_roles:
+    if not user_has_role(request.user, set(spec.allowed_roles)):
         raise PermissionDenied("You do not have permission to import or download Excel data for this module.")
     return spec
 

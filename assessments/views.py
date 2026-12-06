@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.models import User
 from core.permissions import role_required
+from core.validators import parse_int_id
 
 from .models import Answer, MockTest, Question, TestAttempt
 from .services import build_subject_breakdown, evaluate_attempt, student_eligible_tests_queryset
@@ -69,7 +70,13 @@ def start_test_view(request, slug):
         student=student, mock_test=mock_test, status=TestAttempt.Status.IN_PROGRESS
     ).first()
     if in_progress:
-        return redirect("assessments:take", attempt_id=in_progress.id)
+        if now >= in_progress.expires_at:
+            evaluate_attempt(in_progress, auto_submitted=True)
+            if not mock_test.allow_retake:
+                messages.warning(request, "Your previous attempt expired and was auto-submitted.")
+                return redirect("assessments:result", attempt_id=in_progress.id)
+        else:
+            return redirect("assessments:take", attempt_id=in_progress.id)
 
     already_completed = TestAttempt.objects.filter(
         student=student,
@@ -80,10 +87,15 @@ def start_test_view(request, slug):
         messages.info(request, "You have already submitted this mock test. Viewing your recorded result.")
         return redirect("assessments:result", attempt_id=already_completed.id)
 
+    duration = max(1, mock_test.duration_minutes or 1)
+    expires_at = now + timedelta(minutes=duration)
+    if mock_test.scheduled_end and mock_test.scheduled_end < expires_at:
+        expires_at = mock_test.scheduled_end
+
     attempt = TestAttempt.objects.create(
         student=student,
         mock_test=mock_test,
-        expires_at=now + timedelta(minutes=mock_test.duration_minutes),
+        expires_at=expires_at,
     )
     return redirect("assessments:take", attempt_id=attempt.id)
 
@@ -146,7 +158,9 @@ def take_test_view(request, attempt_id):
 @role_required(User.Role.STUDENT)
 @require_http_methods(["POST"])
 def save_answer_api(request, attempt_id):
-    student = _require_student_profile(request)
+    if not hasattr(request.user, "student_profile"):
+        return JsonResponse({"error": "Student profile not found."}, status=403)
+    student = request.user.student_profile
     attempt = get_object_or_404(TestAttempt, pk=attempt_id)
     if attempt.student_id != student.id:
         return JsonResponse({"error": "Forbidden"}, status=403)
@@ -161,7 +175,12 @@ def save_answer_api(request, attempt_id):
     except (json.JSONDecodeError, UnicodeDecodeError):
         payload = request.POST
 
-    question_id = payload.get("question_id")
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "Invalid JSON payload"}, status=400)
+
+    question_id = parse_int_id(payload.get("question_id"))
+    if not question_id:
+        return JsonResponse({"error": "Invalid question ID"}, status=400)
     selected_option = (payload.get("selected_option") or "").strip().upper()
     marked = bool(payload.get("is_marked_for_review", False))
 
@@ -193,7 +212,8 @@ def submit_test_view(request, attempt_id):
         messages.info(request, "This test attempt was already submitted.")
         return redirect("assessments:result", attempt_id=attempt.id)
 
-    # Persist any final form-submitted radio selections if JS wasn't used
+    # Persist any final form-submitted radio selections (including cleared selections)
+    existing_answers = {a.question_id: a for a in attempt.answers.all()}
     for q in attempt.mock_test.questions.all():
         field_val = (request.POST.get(f"q_{q.id}") or "").strip().upper()
         marked_val = bool(request.POST.get(f"review_{q.id}"))
@@ -206,6 +226,11 @@ def submit_test_view(request, attempt_id):
                     "is_marked_for_review": marked_val,
                 },
             )
+        elif q.id in existing_answers:
+            ans = existing_answers[q.id]
+            ans.selected_option = ""
+            ans.is_marked_for_review = False
+            ans.save(update_fields=["selected_option", "is_marked_for_review", "updated_at"])
 
     auto_expired = timezone.now() >= attempt.expires_at or request.POST.get("auto_submit") == "1"
     evaluate_attempt(attempt, auto_submitted=auto_expired)
@@ -219,11 +244,26 @@ def attempt_result_view(request, attempt_id):
         TestAttempt.objects.select_related("student", "student__user", "mock_test"),
         pk=attempt_id,
     )
-    # Enforce privacy: students can only view their own attempt; faculty/admin can review authorized attempts
+    # Enforce privacy: students can only view their own attempt; ops admin or assigned faculty can review
     if request.user.is_student_user:
         if not hasattr(request.user, "student_profile") or attempt.student_id != request.user.student_profile.id:
             raise PermissionDenied("You cannot view another student's test result.")
-    elif not (request.user.can_access_admin_dashboard or request.user.is_faculty_member):
+    elif request.user.is_admin_staff:
+        pass
+    elif request.user.is_faculty_member and hasattr(request.user, "faculty_profile"):
+        from academics.models import Batch
+        from students.models import Enrolment
+
+        fac = request.user.faculty_profile
+        assigned_batch_ids = Batch.objects.filter(faculty=fac).values_list("id", flat=True)
+        student_in_assigned_batch = Enrolment.objects.filter(
+            student=attempt.student,
+            batch_id__in=assigned_batch_ids,
+            status=Enrolment.Status.ACTIVE,
+        ).exists()
+        if not student_in_assigned_batch:
+            raise PermissionDenied("You can only view test results for students in your assigned batches.")
+    else:
         raise PermissionDenied("Unauthorized.")
 
     if not attempt.is_completed:
