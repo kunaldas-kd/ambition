@@ -169,3 +169,79 @@ class PublicWebsiteTests(TestCase):
         Enrolment.objects.create(student=u.student_profile, course=private_mat.course, status=Enrolment.Status.ACTIVE)
         resp_enr = self.client.get(reverse("materials:download", args=[private_mat.id]))
         self.assertEqual(resp_enr.status_code, 200)
+
+    def test_logged_in_student_enquiry_autofills_personal_details_only(self):
+        # Anonymous visitor sees blank enquiry form
+        anon_resp = self.client.get(reverse("admissions:admission"))
+        self.assertEqual(anon_resp.status_code, 200)
+        self.assertEqual(anon_resp.context["form"].initial, {})
+
+        # Admin-only login should NOT autofill student personal details
+        admin_u = User.objects.create_user(
+            email="enquiry_admin@ambition.test",
+            password="DemoPass!2026",
+            full_name="Enquiry Admin",
+            mobile_number="9830000001",
+            role=User.Role.ADMIN,
+        )
+        self.client.post(
+            reverse("accounts:admin_login"),
+            {"email": admin_u.email, "password": "DemoPass!2026"},
+        )
+        admin_resp = self.client.get(reverse("admissions:admission"))
+        self.assertEqual(admin_resp.status_code, 200)
+        self.assertIsNone(admin_resp.context["autofilled_student"])
+        self.assertEqual(admin_resp.context["form"].initial, {})
+
+        # Student login (even in parallel while Admin stays logged in) autofills personal details only
+        student_user = User.objects.create_user(
+            email="autofill.student@ambition.test",
+            password="DemoPass!2026",
+            full_name="Rohan Chatterjee",
+            mobile_number="9876543201",
+            role=User.Role.STUDENT,
+        )
+        student_profile = StudentProfile.objects.create(
+            user=student_user,
+            full_name="Rohan Chatterjee",
+            mobile="9876543201",
+        )
+        self.client.post(
+            reverse("accounts:login"),
+            {"email": student_user.email, "password": "DemoPass!2026"},
+        )
+        stu_resp = self.client.get(reverse("admissions:admission"))
+        self.assertEqual(stu_resp.status_code, 200)
+        self.assertEqual(stu_resp.context["autofilled_student"], student_user)
+
+        initial = stu_resp.context["form"].initial
+        self.assertEqual(initial["student_name"], student_profile.full_name)
+        self.assertEqual(initial["mobile_number"], student_profile.mobile)
+        self.assertEqual(initial["email"], student_user.email)
+        # Enquiry-specific fields remain unfilled for the student to specify
+        self.assertNotIn("interested_exam", initial)
+        self.assertNotIn("preferred_course", initial)
+        self.assertNotIn("message", initial)
+
+        # Submitting with autofilled student details + enquiry fields works cleanly and keeps personal initial on reset
+        course = Course.objects.filter(is_published=True).first()
+        post_resp = self.client.post(
+            reverse("admissions:admission"),
+            {
+                "student_name": initial["student_name"],
+                "mobile_number": initial["mobile_number"],
+                "email": initial["email"],
+                "interested_exam": "WBPSC Clerkship",
+                "preferred_course": course.id,
+                "learning_mode": "hybrid",
+                "message": "Need evening batch timing",
+                "consent_given": True,
+            },
+        )
+        self.assertEqual(post_resp.status_code, 200)
+        self.assertTrue(Enquiry.objects.filter(email=student_user.email, interested_exam="WBPSC Clerkship").exists())
+        reset_initial = post_resp.context["form"].initial
+        self.assertEqual(reset_initial["student_name"], student_profile.full_name)
+        self.assertEqual(reset_initial["mobile_number"], student_profile.mobile)
+        self.assertEqual(reset_initial["email"], student_user.email)
+        self.assertNotIn("interested_exam", reset_initial)

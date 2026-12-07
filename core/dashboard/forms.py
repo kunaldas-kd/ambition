@@ -15,7 +15,8 @@ from materials.models import Material
 from notices.models import CurrentAffairsArticle, Notice
 from notifications.models import NotificationTemplate, ReminderSetting
 from payments.models import PaymentRecord
-from results.models import PublishedResult
+from payments.services import get_enabled_payment_methods
+from results.models import Alumni, PublishedResult
 from students.models import Enrolment, StudentProfile
 
 
@@ -215,6 +216,12 @@ class AdminStudentCreateForm(forms.Form):
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Google Pay / PhonePe / UPI Ref (optional)"}),
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        enabled = get_enabled_payment_methods()
+        if enabled:
+            self.fields["admission_fee_method"].choices = enabled
+
     def clean_mobile(self):
         return normalize_indian_mobile(self.cleaned_data["mobile"])
 
@@ -278,6 +285,9 @@ class AdminStudentEditForm(forms.Form):
     def __init__(self, *args, student_instance: StudentProfile | None = None, **kwargs):
         self.student_instance = student_instance
         super().__init__(*args, **kwargs)
+        enabled = get_enabled_payment_methods()
+        if enabled:
+            self.fields["admission_fee_method"].choices = enabled
 
     def clean_mobile(self):
         return normalize_indian_mobile(self.cleaned_data["mobile"])
@@ -504,6 +514,66 @@ class PublishedResultForm(StyledModelForm):
         return cleaned
 
 
+class AlumniForm(StyledModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["student"].required = False
+        self.fields["student"].empty_label = "— External / Manual Entry (No Linked Student) —"
+        self.fields["student"].queryset = StudentProfile.objects.select_related("user").order_by("full_name")
+        self.fields["student_name"].required = False
+
+    class Meta:
+        model = Alumni
+        fields = [
+            "student", "student_name", "phone_number", "email",
+            "course", "batch_label", "passing_year", "exam_cleared",
+            "job_title", "organization", "job_category", "rank_or_roll",
+            "photo", "poster_image", "testimonial_quote",
+            "is_verified", "consent_obtained", "is_published", "is_featured",
+        ]
+        labels = {
+            "student": "Link Existing Student (Marks as Alumni)",
+            "poster_image": "Promotional Poster / Banner",
+            "photo": "Student Passport / Profile Photo",
+        }
+        widgets = {
+            "testimonial_quote": forms.Textarea(attrs={"rows": 2, "placeholder": "Optional student success message / quote"}),
+            "passing_year": forms.NumberInput(attrs={"min": "1990", "max": "2050"}),
+        }
+
+    def clean_phone_number(self):
+        raw = (self.cleaned_data.get("phone_number") or "").strip()
+        if not raw:
+            return ""
+        return normalize_indian_mobile(raw)
+
+    def clean_passing_year(self):
+        yr = self.cleaned_data.get("passing_year")
+        if yr is None or yr < 1990 or yr > 2050:
+            raise forms.ValidationError("Enter a valid passing year between 1990 and 2050.")
+        return yr
+
+    def clean(self):
+        cleaned = super().clean()
+        stu = cleaned.get("student")
+        name = (cleaned.get("student_name") or "").strip()
+        if stu:
+            if not name:
+                cleaned["student_name"] = stu.full_name
+            if not cleaned.get("phone_number") and stu.mobile:
+                cleaned["phone_number"] = stu.mobile
+            if not cleaned.get("email") and stu.user_id:
+                cleaned["email"] = stu.user.email
+            if not cleaned.get("course") and stu.course_interest_id:
+                cleaned["course"] = stu.course_interest
+        elif not name:
+            self.add_error("student_name", "Enter the alumni's full name or select an existing student.")
+
+        if cleaned.get("is_published") and (not cleaned.get("is_verified") or not cleaned.get("consent_obtained")):
+            raise forms.ValidationError("Both verification and student consent are required before publishing on the homepage.")
+        return cleaned
+
+
 class ReminderSettingForm(StyledModelForm):
     class Meta:
         model = ReminderSetting
@@ -573,6 +643,10 @@ class PaymentRecordForm(StyledModelForm):
         self.fields["payment_plan"].required = False
         self.fields["course"].required = False
         self.fields["course"].empty_label = "Institute Admission / General"
+        preserve = self.instance.payment_method if self.instance and self.instance.pk else None
+        enabled = get_enabled_payment_methods(preserve_method=preserve)
+        if enabled:
+            self.fields["payment_method"].choices = enabled
 
     def clean_payment_plan(self):
         return self.cleaned_data.get("payment_plan") or (
@@ -625,6 +699,12 @@ MONTH_CHOICES = [
 
 
 class MonthlyPaymentForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        enabled = get_enabled_payment_methods()
+        if enabled:
+            self.fields["payment_method"].choices = enabled
+
     student = forms.ModelChoiceField(
         queryset=StudentProfile.objects.filter(is_active=True).order_by("full_name"),
         widget=forms.Select(attrs={"class": "form-select"}),
@@ -817,7 +897,7 @@ class SiteSettingForm(StyledModelForm):
         model = SiteSetting
         fields = [
             "institute_name", "tagline", "descriptor", "logo", "favicon",
-            "default_admission_fee", "default_monthly_fee",
+            "default_admission_fee", "default_monthly_fee", "billing_start_date",
             "location_label", "contact_phone", "contact_email", "whatsapp_number",
             "office_hours", "contact_verified", "about_summary",
             "hero_title", "hero_subtitle", "about_mission",
@@ -826,11 +906,13 @@ class SiteSettingForm(StyledModelForm):
         labels = {
             "default_admission_fee": "Default One-Time Admission Fee (INR)",
             "default_monthly_fee": "Default Monthly Tuition Fee (INR)",
+            "billing_start_date": "Monthly Billing Start Date (Auto-Generates From 25th After This Date)",
             "office_hours": "Office Hours (Set by Admin)",
         }
         widgets = {
             "default_admission_fee": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
             "default_monthly_fee": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+            "billing_start_date": forms.DateInput(attrs={"type": "date"}),
             "office_hours": forms.TextInput(attrs={"placeholder": "e.g., Mon - Sat, 08:00 AM - 07:00 PM IST"}),
             "about_summary": forms.Textarea(attrs={"rows": 3}),
             "hero_subtitle": forms.Textarea(attrs={"rows": 3}),
@@ -853,14 +935,117 @@ class SiteFeeSettingsForm(StyledModelForm):
 
     class Meta:
         model = SiteSetting
-        fields = ["default_admission_fee", "default_monthly_fee"]
+        fields = ["default_admission_fee", "default_monthly_fee", "billing_start_date"]
         labels = {
             "default_admission_fee": "Default One-Time Admission Fee (INR)",
             "default_monthly_fee": "Default Monthly Tuition Fee (INR)",
+            "billing_start_date": "Monthly Billing Start Date (Auto-Generates From 25th After This Date)",
         }
         widgets = {
             "default_admission_fee": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
             "default_monthly_fee": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+            "billing_start_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+
+class SitePaymentSwitchesForm(forms.ModelForm):
+    """Admin toggle switches controlling which payment options are active across Student & Desk portals."""
+
+    class Meta:
+        model = SiteSetting
+        fields = [
+            "razorpay_enabled",
+            "enable_google_pay",
+            "enable_phonepe",
+            "enable_upi",
+            "enable_bank_transfer",
+            "enable_cash",
+            "enable_cheque",
+        ]
+        labels = {
+            "razorpay_enabled": "Razorpay Online Gateway (Home Checkout)",
+            "enable_google_pay": "Google Pay (GPay)",
+            "enable_phonepe": "PhonePe",
+            "enable_upi": "Other UPI / QR",
+            "enable_bank_transfer": "Bank Transfer / NEFT / IMPS",
+            "enable_cash": "Offline Cash (Institute Desk)",
+            "enable_cheque": "Offline Cheque (Institute Desk)",
+        }
+        widgets = {
+            name: forms.CheckboxInput(attrs={"class": "form-check-input", "role": "switch"})
+            for name in [
+                "razorpay_enabled",
+                "enable_google_pay",
+                "enable_phonepe",
+                "enable_upi",
+                "enable_bank_transfer",
+                "enable_cash",
+                "enable_cheque",
+            ]
+        }
+
+
+class SiteRazorpayForm(StyledModelForm):
+    """Merchant Razorpay API Keys and linked bank settlement account reference."""
+
+    def clean_razorpay_key_id(self):
+        return (self.cleaned_data.get("razorpay_key_id") or "").strip()
+
+    def clean_razorpay_key_secret(self):
+        val = (self.cleaned_data.get("razorpay_key_secret") or "").strip()
+        if not val and self.instance and self.instance.razorpay_key_secret:
+            return self.instance.razorpay_key_secret
+        return val
+
+    def clean_razorpay_webhook_secret(self):
+        val = (self.cleaned_data.get("razorpay_webhook_secret") or "").strip()
+        if not val and self.instance and self.instance.razorpay_webhook_secret:
+            return self.instance.razorpay_webhook_secret
+        return val
+
+    def clean_settlement_account_masked(self):
+        raw = (self.cleaned_data.get("settlement_account_masked") or "").strip()
+        digits = "".join(ch for ch in raw if ch.isdigit())
+        if len(digits) > 4:
+            return f"XXXX{digits[-4:]}"
+        return raw.upper()
+
+    def clean_settlement_ifsc(self):
+        return (self.cleaned_data.get("settlement_ifsc") or "").strip().upper()
+
+    class Meta:
+        model = SiteSetting
+        fields = [
+            "razorpay_enabled",
+            "razorpay_key_id",
+            "razorpay_key_secret",
+            "razorpay_webhook_secret",
+            "razorpay_account_label",
+            "settlement_bank_name",
+            "settlement_account_masked",
+            "settlement_ifsc",
+            "settlement_upi_id",
+        ]
+        labels = {
+            "razorpay_enabled": "Enable Razorpay Online Payments",
+            "razorpay_key_id": "Razorpay API Key ID",
+            "razorpay_key_secret": "Razorpay API Key Secret (leave blank to keep existing)",
+            "razorpay_webhook_secret": "Razorpay Webhook Secret (leave blank to keep existing)",
+            "razorpay_account_label": "Beneficiary / Business Name",
+            "settlement_bank_name": "Linked Bank Name",
+            "settlement_account_masked": "Bank Account # (auto-masked to last 4 digits)",
+            "settlement_ifsc": "Bank IFSC Code",
+            "settlement_upi_id": "Merchant Business UPI ID (Optional)",
+        }
+        widgets = {
+            "razorpay_key_id": forms.TextInput(attrs={"placeholder": "rzp_live_... or rzp_test_..."}),
+            "razorpay_key_secret": forms.PasswordInput(render_value=False, attrs={"placeholder": "Enter Key Secret"}),
+            "razorpay_webhook_secret": forms.PasswordInput(render_value=False, attrs={"placeholder": "Enter Webhook Secret"}),
+            "razorpay_account_label": forms.TextInput(attrs={"placeholder": "AMBITION Government Job Academy"}),
+            "settlement_bank_name": forms.TextInput(attrs={"placeholder": "e.g., State Bank of India"}),
+            "settlement_account_masked": forms.TextInput(attrs={"placeholder": "e.g., XXXX1234"}),
+            "settlement_ifsc": forms.TextInput(attrs={"placeholder": "e.g., SBIN0001234"}),
+            "settlement_upi_id": forms.TextInput(attrs={"placeholder": "e.g., ambitionacademy@sbi"}),
         }
 
 

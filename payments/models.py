@@ -20,6 +20,7 @@ class PaymentRecord(TimeStampedModel):
         FAILED = "failed", "Failed"
 
     class Method(models.TextChoices):
+        RAZORPAY = "razorpay", "Online — Razorpay (Card / UPI / NetBanking)"
         CASH = "cash", "Offline — Cash (Institute Desk)"
         GOOGLE_PAY = "google_pay", "Online — Google Pay (GPay Desk)"
         PHONEPE = "phonepe", "Online — PhonePe (Desk)"
@@ -28,6 +29,7 @@ class PaymentRecord(TimeStampedModel):
         CHEQUE = "cheque", "Offline — Cheque"
 
     ONLINE_METHODS = (
+        Method.RAZORPAY,
         Method.GOOGLE_PAY,
         Method.PHONEPE,
         Method.UPI_OFFLINE,
@@ -123,6 +125,8 @@ class PaymentRecord(TimeStampedModel):
 
     @property
     def collection_mode(self) -> str:
+        if self.payment_method == self.Method.RAZORPAY:
+            return "Online (Razorpay)"
         return "Online (Desk)" if self.is_online_method else "Offline"
 
     @property

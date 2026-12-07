@@ -23,6 +23,7 @@ from materials.models import Material
 from notices.models import Notice
 from notifications.models import NotificationLog
 from payments.models import PaymentRecord
+from payments.razorpay_service import get_razorpay_config, test_razorpay_connection
 from students.models import Enrolment, StudentProfile
 
 from .forms import (
@@ -31,6 +32,8 @@ from .forms import (
     SiteContactForm,
     SiteFeeSettingsForm,
     SiteHomepageContentForm,
+    SitePaymentSwitchesForm,
+    SiteRazorpayForm,
     SiteSettingForm,
     SiteSocialLinksForm,
     TestimonialForm,
@@ -71,6 +74,25 @@ def dashboard_home_view(request):
         if is_ops
         else None
     )
+    razorpay_total = (
+        PaymentRecord.objects.filter(
+            status__in=[PaymentRecord.Status.PAID, PaymentRecord.Status.PARTIAL],
+            payment_method=PaymentRecord.Method.RAZORPAY,
+        ).aggregate(total=Sum("amount_paid"))["total"]
+        if is_ops
+        else None
+    )
+    recent_razorpay_payments = (
+        PaymentRecord.objects.filter(
+            payment_method=PaymentRecord.Method.RAZORPAY,
+            status=PaymentRecord.Status.PAID,
+        )
+        .select_related("student", "course")
+        .order_by("-created_at")[:5]
+        if is_ops
+        else PaymentRecord.objects.none()
+    )
+    razorpay_cfg = get_razorpay_config() if is_ops else {}
     reminders_today = (
         NotificationLog.objects.filter(
             notification_type=NotificationLog.NotificationType.CLASS_REMINDER,
@@ -96,6 +118,9 @@ def dashboard_home_view(request):
         "published_syllabi": SyllabusVersion.objects.filter(status=SyllabusVersion.Status.PUBLISHED).count(),
         "active_notices": Notice.objects.filter(is_published=True, status=Notice.Status.ACTIVE).count(),
         "total_collected": total_collected,
+        "razorpay_total": razorpay_total,
+        "recent_razorpay_payments": recent_razorpay_payments,
+        "razorpay_cfg": razorpay_cfg,
         "campaigns_count": MarketingCampaign.objects.count(),
         "reminders_today": reminders_today,
         "recent_enquiries": Enquiry.objects.select_related("preferred_course")[:5] if is_ops else Enquiry.objects.none(),
@@ -270,6 +295,8 @@ def ambition_setup_view(request):
     homepage_form = SiteHomepageContentForm(instance=site)
     social_form = SiteSocialLinksForm(instance=site)
     fee_form = SiteFeeSettingsForm(instance=site)
+    razorpay_form = SiteRazorpayForm(instance=site)
+    switches_form = SitePaymentSwitchesForm(instance=site)
 
     if request.method == "POST":
         section = (request.POST.get("section") or "all").strip()
@@ -279,6 +306,7 @@ def ambition_setup_view(request):
             "homepage": (SiteHomepageContentForm, "homepage_form", "Homepage Hero and About content updated."),
             "social": (SiteSocialLinksForm, "social_form", "Official social media links updated."),
             "fees": (SiteFeeSettingsForm, "fee_form", "Default Admission Fee and Monthly Fee updated."),
+            "razorpay": (SiteRazorpayForm, "razorpay_form", "Razorpay API & linked bank settlement settings saved."),
         }
         if section in section_map:
             form_cls, attr_name, ok_msg = section_map[section]
@@ -293,6 +321,8 @@ def ambition_setup_view(request):
                 social_form = bound_form
             elif attr_name == "fee_form":
                 fee_form = bound_form
+            elif attr_name == "razorpay_form":
+                razorpay_form = bound_form
 
             if bound_form.is_valid():
                 updated_site = bound_form.save()
@@ -333,6 +363,9 @@ def ambition_setup_view(request):
             "homepage_form": homepage_form,
             "social_form": social_form,
             "fee_form": fee_form,
+            "razorpay_form": razorpay_form,
+            "switches_form": switches_form,
+            "razorpay_cfg": get_razorpay_config(),
             "site": site,
         },
     )
@@ -349,6 +382,8 @@ def site_settings_view(request):
 
     site_form = SiteSettingForm(instance=site)
     fee_form = SiteFeeSettingsForm(instance=site)
+    razorpay_form = SiteRazorpayForm(instance=site)
+    switches_form = SitePaymentSwitchesForm(instance=site)
     faq_form = FAQForm(instance=editing_faq)
     testimonial_form = TestimonialForm(instance=editing_testimonial)
 
@@ -381,6 +416,46 @@ def site_settings_view(request):
                 messages.success(request, "Institute Admission Fee and Monthly Fee defaults saved.")
                 return redirect("dashboard:settings")
             messages.error(request, "Could not update fee defaults. Please check the entered amounts.")
+        elif action == "save_razorpay":
+            if not request.user.is_admin_staff:
+                raise PermissionDenied("Only Administrators can configure Razorpay API & bank settings.")
+            razorpay_form = SiteRazorpayForm(request.POST, instance=site)
+            if razorpay_form.is_valid():
+                razorpay_form.save()
+                AuditLog.record(
+                    request,
+                    "RAZORPAY_SETTINGS_UPDATED",
+                    f"Updated Razorpay API & bank settlement config (Bank: {site.settlement_bank_name or '-'} {site.settlement_account_masked or '-'}).",
+                    "SiteSetting",
+                    site.id,
+                )
+                messages.success(request, "Razorpay API & linked bank settlement settings saved.")
+                return redirect("dashboard:settings")
+            messages.error(request, "Could not save Razorpay settings. Please check the fields below.")
+        elif action == "save_payment_switches":
+            if not request.user.is_admin_staff:
+                raise PermissionDenied("Only Administrators can control payment method switches.")
+            switches_form = SitePaymentSwitchesForm(request.POST, instance=site)
+            if switches_form.is_valid():
+                switches_form.save()
+                AuditLog.record(
+                    request,
+                    "PAYMENT_SWITCHES_UPDATED",
+                    f"Updated payment switches (Razorpay={site.razorpay_enabled}, GPay={site.enable_google_pay}, Cash={site.enable_cash}).",
+                    "SiteSetting",
+                    site.id,
+                )
+                messages.success(request, "Payment method switches updated across Student & Admin portals.")
+                return redirect("dashboard:settings")
+        elif action == "test_razorpay":
+            if not request.user.is_admin_staff:
+                raise PermissionDenied("Only Administrators can test Razorpay API connectivity.")
+            ok, msg = test_razorpay_connection()
+            if ok:
+                messages.success(request, msg)
+            else:
+                messages.warning(request, msg)
+            return redirect("dashboard:settings")
         elif action in {"add_faq", "save_faq"}:
             fid = parse_int_id(request.POST.get("faq_id"))
             target_faq = get_object_or_404(FAQ, pk=fid) if fid else None
@@ -455,6 +530,10 @@ def site_settings_view(request):
         {
             "site_form": site_form,
             "fee_form": fee_form,
+            "razorpay_form": razorpay_form,
+            "switches_form": switches_form,
+            "razorpay_cfg": get_razorpay_config(),
+            "site": site,
             "faq_form": faq_form,
             "testimonial_form": testimonial_form,
             "editing_faq": editing_faq,

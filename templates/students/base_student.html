@@ -10,12 +10,15 @@
         <nav class="d-grid gap-1">
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'students:dashboard' %}"><i class="fa-solid fa-house"></i> Dashboard</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'courses' or request.resolver_match.url_name == 'syllabus' %}active{% endif %}" href="{% url 'students:courses' %}"><i class="fa-solid fa-book"></i> My Courses &amp; Syllabus</a>
+            <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'purchase_courses' %}active{% endif %}" href="{% url 'students:purchase_courses' %}"><i class="fa-solid fa-cart-shopping"></i> Course Purchase</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'timetable' %}active{% endif %}" href="{% url 'students:timetable' %}"><i class="fa-regular fa-calendar-days"></i> Batch Timetable</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'attendance' %}active{% endif %}" href="{% url 'students:attendance' %}"><i class="fa-solid fa-clipboard-check"></i> My Attendance</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'materials' %}active{% endif %}" href="{% url 'students:materials' %}"><i class="fa-solid fa-file-arrow-down"></i> Study Materials</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'tests_results' %}active{% endif %}" href="{% url 'students:tests_results' %}"><i class="fa-solid fa-pen-to-square"></i> Mock Tests &amp; Results</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}" href="{% url 'students:notifications' %}"><i class="fa-solid fa-bell"></i> Reminders &amp; Alerts</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'payments' %}active{% endif %}" href="{% url 'students:payments' %}"><i class="fa-solid fa-receipt"></i> Fee &amp; Receipts</a>
+            <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'alumni_submit' %}active{% endif %}" href="{% url 'students:alumni_submit' %}"><i class="fa-solid fa-user-tie"></i> Alumni &amp; Placement</a>
+            <a class="amb-sidebar-link" href="{% url 'admissions:admission' %}"><i class="fa-solid fa-circle-question"></i> New Enquiry</a>
             <a class="amb-sidebar-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}" href="{% url 'students:profile' %}"><i class="fa-solid fa-user-gear"></i> Profile Settings</a>
         </nav>
     </aside>

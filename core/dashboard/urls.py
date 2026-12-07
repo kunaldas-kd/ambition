@@ -23,6 +23,7 @@ urlpatterns = [
     path("notices/", views_academics.notices_manage_view, name="notices"),
     path("tests/", views_operations.tests_manage_view, name="tests"),
     path("results/", views_operations.results_manage_view, name="results"),
+    path("alumni/", views_operations.alumni_manage_view, name="alumni"),
     path("reminders/", views_automation.reminders_manage_view, name="reminders"),
     path("marketing/", views_automation.marketing_manage_view, name="marketing"),
     path("notifications/", views_automation.notifications_center_view, name="notifications"),

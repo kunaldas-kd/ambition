@@ -65,6 +65,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.portal_sessions.PortalSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -165,7 +166,8 @@ LOGOUT_REDIRECT_URL = "core:home"
 # Session & Cookie Security
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
-SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 hours
+SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 hours max if browser remains open
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True  # Auto-logout when the browser is closed
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
@@ -203,6 +205,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketing.tasks.process_due_campaigns",
         "schedule": crontab(minute="*/5"),
     },
+    "auto-generate-monthly-bills": {
+        "task": "payments.tasks.auto_generate_monthly_bills_task",
+        "schedule": crontab(hour=0, minute=15),
+    },
 }
 
 # Institute & External Communication Provider Configuration (Env-based only)
@@ -217,6 +223,12 @@ WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v20.0")
 SMS_PROVIDER_API_KEY = os.getenv("SMS_PROVIDER_API_KEY", "")
 SMS_PROVIDER_SENDER_ID = os.getenv("SMS_PROVIDER_SENDER_ID", "AMBTIN")
 SMS_PROVIDER_ENDPOINT = os.getenv("SMS_PROVIDER_ENDPOINT", "")
+
+# Razorpay Payment Gateway (active by default; uses live Orders API when keys are provided or signed sandbox locally)
+RAZORPAY_ENABLED = env_bool("RAZORPAY_ENABLED", True)
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
 
 # Upload limits (10 MB max for study materials & syllabus PDFs)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024

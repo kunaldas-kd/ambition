@@ -51,6 +51,7 @@
                 <a href="#sec-homepage" class="btn btn-outline-primary btn-sm text-start">3. Homepage Hero &amp; About Text</a>
                 <a href="#sec-social" class="btn btn-outline-primary btn-sm text-start">4. Social Media Links</a>
                 <a href="#sec-fees" class="btn btn-outline-primary btn-sm text-start">5. Default Admission &amp; Monthly Fees</a>
+                <a href="#sec-razorpay" class="btn btn-outline-success btn-sm text-start">6. Razorpay API &amp; Bank Account</a>
             </div>
         </div>
     </div>
@@ -123,6 +124,20 @@
                 <input type="hidden" name="section" value="fees">
                 {{ fee_form.as_p }}
                 <button type="submit" class="btn btn-amb-gold btn-sm">Save Fee Defaults</button>
+            </form>
+        </div>
+
+        <!-- Section 6: Razorpay API & Linked Bank Account -->
+        <div class="amb-card p-4 border-success-subtle" id="sec-razorpay">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">6. Razorpay API &amp; Bank Settlement Account</h2>
+                {% if razorpay_cfg.has_live_keys %}<span class="badge text-bg-success">Live API Active</span>{% else %}<span class="badge text-bg-warning text-dark">Sandbox Mode</span>{% endif %}
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="razorpay">
+                {{ razorpay_form.as_p }}
+                <button type="submit" class="btn btn-success btn-sm">Save Razorpay &amp; Bank Details</button>
             </form>
         </div>
     </div>

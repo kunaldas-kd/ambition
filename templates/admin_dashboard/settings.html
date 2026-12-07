@@ -19,6 +19,56 @@
             </form>
         </div>
 
+        <div class="amb-card p-4 mb-4 border-success-subtle" id="razorpay-settings">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h5 mb-0"><i class="fa-solid fa-building-columns text-success me-1"></i> Razorpay API &amp; Bank Settlement Account</h2>
+                {% if razorpay_cfg.has_live_keys %}
+                <span class="badge text-bg-success">Live API Connected</span>
+                {% else %}
+                <span class="badge text-bg-warning text-dark">Sandbox Mode (Add API Keys)</span>
+                {% endif %}
+            </div>
+            <p class="small text-muted mb-2">Enter your Razorpay Merchant API Keys and linked Settlement Bank details so student online payments settle directly to your account with instant alerts.</p>
+            <div class="alert alert-light border small py-2 mb-3">
+                <div><strong>Key Secret:</strong> {% if razorpay_cfg.key_secret %}<span class="text-success fw-semibold">Configured (Hidden)</span>{% else %}<span class="text-muted">Not set</span>{% endif %} &bull; <strong>Webhook Secret:</strong> {% if razorpay_cfg.webhook_secret %}<span class="text-success fw-semibold">Configured (Hidden)</span>{% else %}<span class="text-muted">Not set</span>{% endif %}</div>
+                <div class="mt-1"><strong>Webhook URL:</strong> <code>{{ request.scheme }}://{{ request.get_host }}{% url 'payments:razorpay_webhook' %}</code></div>
+            </div>
+            <form method="post" class="mb-2">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_razorpay">
+                {{ razorpay_form.as_p }}
+                <button type="submit" class="btn btn-success btn-sm">Save Razorpay &amp; Bank Settings</button>
+            </form>
+            <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="test_razorpay">
+                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="fa-solid fa-plug-circle-check me-1"></i> Verify Razorpay API Connection</button>
+            </form>
+        </div>
+
+        <div class="amb-card p-4 mb-4 border-primary-subtle" id="payment-switches">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0"><i class="fa-solid fa-toggle-on text-primary me-1"></i> Payment Method Switches</h2>
+                <span class="badge text-bg-light border">Admin Controlled</span>
+            </div>
+            <p class="small text-muted mb-3">Turn each online or offline payment option On or Off. Disabled options are hidden from both the Student Portal and Admin Desk forms.</p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_payment_switches">
+                <div class="row g-2 mb-3">
+                    {% for field in switches_form %}
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            {{ field }}
+                            <label class="form-check-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <button type="submit" class="btn btn-amb-primary btn-sm">Save Payment Switches</button>
+            </form>
+        </div>
+
         <div class="amb-card p-4 mb-4">
             <h2 class="h5 mb-3">Institute Site Settings &amp; Logo</h2>
             {% if site_settings.has_logo %}

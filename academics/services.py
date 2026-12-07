@@ -23,13 +23,22 @@ def save_batch_attendance(
         student__is_active=True,
     ).select_related("student")
     valid_statuses = set(dict(StudentAttendance.Status.choices))
+    use_checkboxes = str(post_data.get("attendance_mode") or "").strip() == "checkbox"
     saved_count = 0
 
     with transaction.atomic():
         for enr in enrolments:
-            status_val = (post_data.get(f"status_{enr.student_id}") or "").strip()
-            if status_val not in valid_statuses:
-                continue
+            sid = enr.student_id
+            if use_checkboxes and f"status_{sid}" not in post_data:
+                status_val = (
+                    StudentAttendance.Status.PRESENT
+                    if post_data.get(f"present_{sid}")
+                    else StudentAttendance.Status.ABSENT
+                )
+            else:
+                status_val = (post_data.get(f"status_{sid}") or "").strip()
+                if status_val not in valid_statuses:
+                    continue
             remarks_val = (post_data.get(f"remarks_{enr.student_id}") or "").strip()[:200]
             defaults = {
                 "status": status_val,

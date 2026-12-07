@@ -34,4 +34,43 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     });
+
+    // Eye toggle button (Show / Hide Password) for every password input across the site
+    document.querySelectorAll("input[type='password']").forEach((input) => {
+        if (input.dataset.pwEnhanced === "1") return;
+        input.dataset.pwEnhanced = "1";
+        if (!input.classList.contains("form-control")) {
+            input.classList.add("form-control");
+        }
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-outline-secondary amb-pw-toggle";
+        btn.setAttribute("aria-label", "Show password");
+        btn.setAttribute("aria-pressed", "false");
+        btn.title = "Show password";
+        btn.innerHTML = '<i class="fa-regular fa-eye" aria-hidden="true"></i>';
+
+        const existingGroup = input.closest(".input-group");
+        if (existingGroup) {
+            existingGroup.appendChild(btn);
+        } else {
+            const group = document.createElement("div");
+            group.className = "input-group amb-pw-group";
+            input.parentNode.insertBefore(group, input);
+            group.appendChild(input);
+            group.appendChild(btn);
+        }
+
+        btn.addEventListener("click", () => {
+            const showing = input.type === "text";
+            input.type = showing ? "password" : "text";
+            btn.setAttribute("aria-pressed", showing ? "false" : "true");
+            btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+            btn.title = showing ? "Show password" : "Hide password";
+            btn.innerHTML = showing
+                ? '<i class="fa-regular fa-eye" aria-hidden="true"></i>'
+                : '<i class="fa-regular fa-eye-slash" aria-hidden="true"></i>';
+        });
+    });
 });

@@ -21,7 +21,7 @@ from faculty.models import FacultyProfile
 from notices.models import Notice
 from notifications.models import NotificationPreference
 from payments.models import PaymentRecord
-from results.models import PublishedResult
+from results.models import Alumni, PublishedResult
 from students.models import Enrolment, StudentProfile
 
 OPS_ROLES = (User.Role.SUPER_ADMIN, User.Role.ADMIN)
@@ -243,6 +243,40 @@ EXCEL_MODULES: dict[str, ExcelModuleSpec] = {
             "TRUE",
         ],
         notes="is_verified is set TRUE only when official_url is present. Dates use YYYY-MM-DD.",
+    ),
+    "alumni": ExcelModuleSpec(
+        key="alumni",
+        title="Alumni & Placements",
+        redirect_url_name="dashboard:alumni",
+        allowed_roles=CONTENT_ROLES,
+        columns=[
+            "student_name", "phone_number", "email", "student_code",
+            "course_code", "batch_label", "passing_year", "exam_cleared",
+            "job_title", "organization", "job_category", "rank_or_roll",
+            "testimonial_quote", "is_verified", "consent_obtained",
+            "is_published", "is_featured",
+        ],
+        required_columns=["student_name", "passing_year", "exam_cleared", "job_title"],
+        sample_row=[
+            "Rohan Chatterjee",
+            "9832011223",
+            "rohan.alumni@example.com",
+            "",
+            "SSC-CGL-2026",
+            "Morning Batch A",
+            "2025",
+            "SSC CGL",
+            "Tax Assistant",
+            "CBIC (Ministry of Finance)",
+            "SSC",
+            "AIR 342",
+            "AMBITION mock tests and daily practice helped me clear Tier-2 confidently.",
+            "TRUE",
+            "TRUE",
+            "TRUE",
+            "TRUE",
+        ],
+        notes="If student_code, email, or phone_number matches an existing student, the student is automatically registered as Alumni and separated from active students. is_published requires both is_verified and consent_obtained to be TRUE.",
     ),
 }
 
@@ -841,6 +875,79 @@ def _import_notice_row(row: dict[str, str], user) -> str:
     return "created"
 
 
+def _import_alumni_row(row: dict[str, str], user) -> str:
+    student_name = row.get("student_name", "").strip()
+    exam_cleared = row.get("exam_cleared", "").strip()
+    job_title = row.get("job_title", "").strip()
+    passing_year = _parse_int(row.get("passing_year"))
+    if not student_name or not exam_cleared or not job_title or not passing_year or passing_year < 1990:
+        raise ValueError("student_name, passing_year (>= 1990), exam_cleared, and job_title are required.")
+
+    raw_phone = row.get("phone_number", "").strip()
+    phone = normalize_indian_mobile(raw_phone) if raw_phone else ""
+    email = row.get("email", "").strip().lower()
+    student_code = row.get("student_code", "").strip()
+
+    linked_student = None
+    if student_code:
+        linked_student = StudentProfile.objects.filter(student_code__iexact=student_code).select_related("user").first()
+    if not linked_student and email:
+        linked_student = StudentProfile.objects.filter(user__email__iexact=email).select_related("user").first()
+    if not linked_student and phone:
+        linked_student = StudentProfile.objects.filter(mobile=phone).select_related("user").first()
+
+    if linked_student:
+        if not phone and linked_student.mobile:
+            phone = linked_student.mobile
+        if not email and linked_student.user_id:
+            email = linked_student.user.email
+
+    course = _resolve_course(row.get("course_code", ""))
+    if not course and linked_student and linked_student.course_interest_id:
+        course = linked_student.course_interest
+
+    is_verified = _parse_bool(row.get("is_verified"), default=False)
+    consent = _parse_bool(row.get("consent_obtained"), default=False)
+    want_pub = _parse_bool(row.get("is_published"), default=False)
+    is_featured = _parse_bool(row.get("is_featured"), default=False)
+
+    existing = Alumni.objects.filter(student=linked_student).first() if linked_student else None
+    if not existing:
+        existing = Alumni.objects.filter(
+            student_name__iexact=student_name,
+            passing_year=passing_year,
+            exam_cleared__iexact=exam_cleared,
+        ).first()
+
+    defaults = {
+        "student": linked_student,
+        "student_name": student_name,
+        "phone_number": phone,
+        "email": email,
+        "course": course,
+        "batch_label": row.get("batch_label", ""),
+        "passing_year": passing_year,
+        "exam_cleared": exam_cleared,
+        "job_title": job_title,
+        "organization": row.get("organization", ""),
+        "job_category": row.get("job_category", ""),
+        "rank_or_roll": row.get("rank_or_roll", ""),
+        "testimonial_quote": row.get("testimonial_quote", ""),
+        "is_verified": is_verified,
+        "consent_obtained": consent,
+        "is_published": bool(want_pub and is_verified and consent),
+        "is_featured": is_featured,
+        "submitted_by": user,
+    }
+    if existing:
+        for k, v in defaults.items():
+            setattr(existing, k, v)
+        existing.save()
+        return "updated"
+    Alumni.objects.create(**defaults)
+    return "created"
+
+
 ROW_HANDLERS = {
     "students": _import_student_row,
     "courses": _import_course_row,
@@ -852,6 +959,7 @@ ROW_HANDLERS = {
     "payments": _import_payment_row,
     "results": _import_result_row,
     "notices": _import_notice_row,
+    "alumni": _import_alumni_row,
 }
 
 

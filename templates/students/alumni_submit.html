@@ -1,0 +1,105 @@
+{% extends "students/base_student.html" %}
+{% block title %}Alumni &amp; Placement Submission | AMBITION{% endblock %}
+{% block student_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Alumni &amp; Job Placement Showcase</h1>
+        <p class="text-muted small mb-0">Got selected or passed out? Upload your photo/poster and job details for Admin verification and homepage showcase.</p>
+    </div>
+    {% if existing_alumni and existing_alumni.is_eligible_for_public %}
+    <span class="badge text-bg-success fs-6">Verified &amp; Published on Alumni Wall</span>
+    {% elif existing_alumni %}
+    <span class="badge text-bg-warning text-dark">Submitted — Pending Admin Verification</span>
+    {% endif %}
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">{% if existing_alumni %}Update My Placement / Alumni Story{% else %}Submit Placement &amp; Photo / Poster{% endif %}</h2>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="id_passing_year" class="form-label small fw-semibold">Passing / Selection Year *</label>
+                        <input type="number" name="passing_year" id="id_passing_year" min="1990" max="2050" class="form-control" value="{{ form_data.passing_year }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_exam_cleared" class="form-label small fw-semibold">Exam Cleared *</label>
+                        <input type="text" name="exam_cleared" id="id_exam_cleared" class="form-control" placeholder="e.g., RRB NTPC, SSC CGL, WB Police" value="{{ form_data.exam_cleared }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_job_title" class="form-label small fw-semibold">Job Title / Designation *</label>
+                        <input type="text" name="job_title" id="id_job_title" class="form-control" placeholder="e.g., Station Master, Tax Assistant" value="{{ form_data.job_title }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_organization" class="form-label small fw-semibold">Department / Organization</label>
+                        <input type="text" name="organization" id="id_organization" class="form-control" placeholder="e.g., Indian Railways, CBIC, WB Police" value="{{ form_data.organization }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_job_category" class="form-label small fw-semibold">Job Sector</label>
+                        <input type="text" name="job_category" id="id_job_category" class="form-control" placeholder="e.g., Railways, SSC, Banking, WB State" value="{{ form_data.job_category }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_rank_or_roll" class="form-label small fw-semibold">Rank / Score Highlight (Optional)</label>
+                        <input type="text" name="rank_or_roll" id="id_rank_or_roll" class="form-control" placeholder="e.g., AIR 215" value="{{ form_data.rank_or_roll }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_course_id" class="form-label small fw-semibold">AMBITION Course</label>
+                        <select name="course_id" id="id_course_id" class="form-select">
+                            <option value="">Select course (optional)</option>
+                            {% for c in courses %}
+                            <option value="{{ c.id }}" {% if form_data.course_id == c.id %}selected{% endif %}>{{ c.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_batch_label" class="form-label small fw-semibold">Batch Name (Optional)</label>
+                        <input type="text" name="batch_label" id="id_batch_label" class="form-control" value="{{ form_data.batch_label }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_photo" class="form-label small fw-semibold">Your Photo (JPG/PNG/WEBP)</label>
+                        <input type="file" name="photo" id="id_photo" accept="image/*" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_poster_image" class="form-label small fw-semibold">Congratulatory Poster (Optional)</label>
+                        <input type="file" name="poster_image" id="id_poster_image" accept="image/*" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label for="id_testimonial_quote" class="form-label small fw-semibold">Short Success Note / Feedback</label>
+                        <textarea name="testimonial_quote" id="id_testimonial_quote" rows="3" class="form-control" placeholder="Share how AMBITION helped in your exam preparation...">{{ form_data.testimonial_quote }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="consent_obtained" id="id_consent_obtained" {% if form_data.consent_obtained %}checked{% endif %} required>
+                            <label class="form-check-label small" for="id_consent_obtained">
+                                I consent to AMBITION publishing my photo/poster, name, and job placement details for institute promotion (my phone number and email remain private).
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-amb-primary mt-3">Submit Alumni &amp; Placement Details</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">Preview</h2>
+            {% if existing_alumni %}
+                {% if existing_alumni.display_image %}
+                <img src="{{ existing_alumni.display_image.url }}" alt="{{ existing_alumni.student_name }}" class="img-fluid rounded border mb-3" style="max-height:260px; width:100%; object-fit:cover;">
+                {% endif %}
+                <div class="fw-bold">{{ existing_alumni.student_name }}</div>
+                <div class="text-primary small fw-semibold">{{ existing_alumni.job_summary }}</div>
+                <div class="small text-muted mb-2">{{ existing_alumni.exam_cleared }} &bull; {{ existing_alumni.passing_year }}</div>
+                {% if existing_alumni.testimonial_quote %}
+                <p class="small fst-italic text-muted mb-0">"{{ existing_alumni.testimonial_quote }}"</p>
+                {% endif %}
+            {% else %}
+                <p class="small text-muted mb-0">Once submitted, your placement record is reviewed by the AMBITION Admin team and published on the homepage Alumni showcase. Your phone number and email stay private inside the Admin Alumni directory.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

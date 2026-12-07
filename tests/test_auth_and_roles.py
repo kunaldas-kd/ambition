@@ -1,4 +1,5 @@
 """Tests for student registration, authentication, and strict role-based access control."""
+from django.conf import settings
 from django.core.management import call_command
 from django.test import Client, TestCase
 from django.urls import reverse
@@ -16,6 +17,11 @@ class AuthAndRoleControlTests(TestCase):
         self.client = Client()
 
     def test_student_registration_and_login_flow(self):
+        # Student registration form asks personal details only (no course_interest)
+        reg_get = self.client.get(reverse("accounts:register"))
+        self.assertEqual(reg_get.status_code, 200)
+        self.assertNotIn("course_interest", reg_get.context["form"].fields)
+
         resp = self.client.post(
             reverse("accounts:register"),
             {
@@ -29,6 +35,9 @@ class AuthAndRoleControlTests(TestCase):
             },
         )
         self.assertRedirects(resp, reverse("students:dashboard"))
+        self.assertTrue(settings.SESSION_EXPIRE_AT_BROWSER_CLOSE)
+        self.assertEqual(resp.cookies["sessionid"]["expires"], "")
+        self.assertEqual(resp.cookies["sessionid"]["max-age"], "")
         user = User.objects.get(email="kiran@example.com")
         self.assertEqual(user.role, User.Role.STUDENT)
         self.assertTrue(hasattr(user, "student_profile"))
@@ -75,28 +84,30 @@ class AuthAndRoleControlTests(TestCase):
             self.assertEqual(resp.status_code, 403, f"Expected 403 for {staff_email} on student login")
             self.assertFalse(resp.wsgi_request.user.is_authenticated)
 
-        # 3. Valid portal logins succeed and cross-portal GET while logged in is blocked (403)
+        # 3. Valid portal logins succeed in parallel in the same browser without blocking other portals
         ok_student = self.client.post(
             reverse("accounts:login"),
             {"email": "student@ambition.demo", "password": pw},
         )
         self.assertRedirects(ok_student, reverse("students:dashboard"))
-        self.assertEqual(self.client.get(reverse("accounts:admin_login")).status_code, 403)
-        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(self.client.get(reverse("accounts:admin_login")).status_code, 200)
 
         ok_admin = self.client.post(
             reverse("accounts:admin_login"),
             {"email": "admin@ambition.demo", "password": pw},
         )
         self.assertRedirects(ok_admin, reverse("dashboard:home"))
-        self.assertEqual(self.client.get(reverse("accounts:login")).status_code, 403)
-        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(self.client.get(reverse("students:dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:home")).status_code, 200)
 
         ok_faculty = self.client.post(
             reverse("accounts:admin_login"),
             {"email": "faculty@ambition.demo", "password": pw},
         )
         self.assertRedirects(ok_faculty, reverse("faculty:dashboard"))
+        self.assertEqual(self.client.get(reverse("faculty:dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:home")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("students:dashboard")).status_code, 200)
 
     def test_role_based_access_enforcement(self):
         student = User.objects.get(email="student@ambition.demo")
@@ -250,43 +261,67 @@ class AuthAndRoleControlTests(TestCase):
         self.assertTrue(User.objects.filter(email="suman.teacher@ambition.in", role=User.Role.FACULTY).exists())
         self.assertEqual(self.client.get(reverse("dashboard:home")).status_code, 200)
 
-        # 3. While Admin is logged in on the same browser, Student/Faculty login & Student registration MUST fail (403) until Admin logs out
-        stu_login_while_admin = self.client.post(
-            reverse("accounts:login"),
-            {"email": "arjun.mondal@example.com", "password": "StudentPass!2026"},
-        )
-        self.assertEqual(stu_login_while_admin.status_code, 403)
-        self.assertContains(stu_login_while_admin, "Log Out Current Account First", status_code=403)
-        self.assertEqual(stu_login_while_admin.wsgi_request.user.email, "admin@ambition.demo")
+        # Admin Desk creation does not auto-login created Student/Faculty into those portals
+        self.assertEqual(self.client.get(reverse("faculty:dashboard")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("students:dashboard")).status_code, 403)
 
-        fac_login_while_admin = self.client.post(
-            reverse("accounts:admin_login"),
-            {"email": "suman.teacher@ambition.in", "password": "TeacherPass!2026"},
-        )
-        self.assertEqual(fac_login_while_admin.status_code, 403)
-        self.assertContains(fac_login_while_admin, "Log Out Current Account First", status_code=403)
-        self.assertEqual(fac_login_while_admin.wsgi_request.user.email, "admin@ambition.demo")
-
+        # 3. While Admin remains logged in on the same browser, Student, Faculty & Student registration work in parallel
         reg_while_admin = self.client.get(reverse("accounts:register"))
-        self.assertEqual(reg_while_admin.status_code, 403)
-        self.assertContains(reg_while_admin, "Log Out Current Account First", status_code=403)
-
-        # 4. After logging out Admin first (returning to the unified login page), Faculty & Student can log in normally
-        logout_to_portal = self.client.post(reverse("accounts:logout"), {"next": reverse("accounts:admin_login")})
-        self.assertRedirects(logout_to_portal, reverse("accounts:admin_login"))
-
-        ok_fac = self.client.post(
-            reverse("accounts:admin_login"),
-            {"email": "suman.teacher@ambition.in", "password": "TeacherPass!2026"},
-        )
-        self.assertRedirects(ok_fac, reverse("faculty:dashboard"))
-        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(reg_while_admin.status_code, 200)
 
         ok_stu = self.client.post(
             reverse("accounts:login"),
             {"email": "arjun.mondal@example.com", "password": "StudentPass!2026"},
         )
         self.assertRedirects(ok_stu, reverse("students:dashboard"))
+
+        ok_fac = self.client.post(
+            reverse("accounts:admin_login"),
+            {"email": "suman.teacher@ambition.in", "password": "TeacherPass!2026"},
+        )
+        self.assertRedirects(ok_fac, reverse("faculty:dashboard"))
+
+        # All three portals are accessible simultaneously in the same browser session
+        dash_admin = self.client.get(reverse("dashboard:home"))
+        dash_fac = self.client.get(reverse("faculty:dashboard"))
+        dash_stu = self.client.get(reverse("students:dashboard"))
+        self.assertEqual(dash_admin.status_code, 200)
+        self.assertEqual(dash_fac.status_code, 200)
+        self.assertEqual(dash_stu.status_code, 200)
+        self.assertEqual(dash_admin.wsgi_request.user.email, "admin@ambition.demo")
+        self.assertEqual(dash_fac.wsgi_request.user.email, "suman.teacher@ambition.in")
+        self.assertEqual(dash_stu.wsgi_request.user.email, "arjun.mondal@example.com")
+        # Each portal renders ONLY its own single button in navbar (no mixing of Admin/Faculty/Student buttons)
+        self.assertNotContains(dash_stu, 'href="/dashboard/"')
+        self.assertNotContains(dash_stu, 'href="/faculty/dashboard/"')
+        self.assertNotContains(dash_admin, 'href="/student/dashboard/"')
+        self.assertNotContains(dash_fac, 'href="/dashboard/"')
+
+        # Sub-pages inside each portal stay scoped cleanly across all 3 tabs
+        self.assertEqual(self.client.get(reverse("students:purchase_courses")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("faculty:resources")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:payments")).status_code, 200)
+        stu_payment = User.objects.get(email="arjun.mondal@example.com").student_profile.payments.first()
+        if stu_payment:
+            rcpt_resp = self.client.get(reverse("students:payment_receipt", args=[stu_payment.id]))
+            self.assertEqual(rcpt_resp.status_code, 200)
+            self.assertEqual(rcpt_resp.wsgi_request.user.email, "arjun.mondal@example.com")
+            self.assertNotContains(rcpt_resp, 'href="/dashboard/"')
+
+        # 4. Per-portal logout ends only Admin while Faculty and Student remain signed in
+        logout_admin = self.client.post(
+            reverse("accounts:logout"),
+            {"portal": "admin", "next": reverse("accounts:admin_login")},
+        )
+        self.assertRedirects(logout_admin, reverse("accounts:admin_login"))
+        self.assertIn(self.client.get(reverse("dashboard:home")).status_code, (302, 403))
+        self.assertEqual(self.client.get(reverse("faculty:dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("students:dashboard")).status_code, 200)
+
+        # Full logout without portal logs out all remaining active portals
+        self.client.post(reverse("accounts:logout"))
+        self.assertEqual(self.client.get(reverse("faculty:dashboard")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("students:dashboard")).status_code, 302)
 
     def test_admin_registration_disappears_once_institute_registered(self):
         # 1. Before any non-demo institute admin registers, Admin Login shows Admin Registration link

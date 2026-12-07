@@ -15,8 +15,12 @@ def site_context(request):
             is_read=False,
         ).count()
     whatsapp_number = site.whatsapp_number or getattr(settings, "AMBITION_WHATSAPP_NUMBER", "")
+    portal_users = getattr(request, "portal_users", {}) or {}
+    active_portal = getattr(request, "active_portal", None)
     return {
         "site_settings": site,
         "unread_notifications_count": unread_count,
         "configured_whatsapp_number": whatsapp_number,
+        "portal_sessions": portal_users,
+        "current_portal": active_portal,
     }

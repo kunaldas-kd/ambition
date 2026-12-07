@@ -1,0 +1,176 @@
+{% extends "students/base_student.html" %}
+{% block title %}Course Purchase | AMBITION{% endblock %}
+{% block student_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Course Purchase &amp; Enrolment</h1>
+        <p class="text-muted small mb-0">Select your interested course and choose how you want to complete payment.</p>
+    </div>
+    <a href="{% url 'students:courses' %}" class="btn btn-outline-primary btn-sm">My Enrolled Courses</a>
+</div>
+
+<div class="alert alert-info small mb-4">
+    <div class="fw-semibold mb-1"><i class="fa-solid fa-circle-info me-1"></i> Admission &amp; Billing Policy (Home vs. Institute Desk)</div>
+    <ul class="mb-0 ps-3">
+        <li><strong>Buy Online via Razorpay (First-Time Admission):</strong> Pay the Admin-decided <strong>One-Time Admission Fee</strong>{% if default_admission_fee > 0 %} (INR {{ default_admission_fee }}){% endif %} online via Razorpay (Card / UPI / NetBanking) to activate your course enrolment immediately.</li>
+        <li><strong>Automatic Bills from 25th:</strong> After your admission &amp; the Admin-configured billing start date, monthly bills are automatically generated starting on the <strong>25th of each month</strong>. You can clear each generated bill one by one online (via Razorpay in <a href="{% url 'students:payments' %}" class="fw-semibold">Fee &amp; Receipts</a>) or at the Institute Desk.</li>
+        <li><strong>Without Online Payment:</strong> Courses cannot be activated from home without online payment. You must visit our Institute Desk at <strong>{{ institute_location }}</strong>{% if institute_phone %} ({{ institute_phone }}){% endif %} to complete payment and activate your batch.</li>
+    </ul>
+</div>
+
+<div class="row g-4">
+    {% for card in course_cards %}
+    {% with c=card.course %}
+    <div class="col-lg-6">
+        <div class="amb-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <span class="amb-badge-soft">{{ c.category.name }}</span>
+                    {% if card.is_enrolled %}
+                        <span class="badge text-bg-success"><i class="fa-solid fa-check me-1"></i> Enrolled</span>
+                    {% elif card.is_online_pending %}
+                        <span class="badge text-bg-info text-dark"><i class="fa-solid fa-hourglass-half me-1"></i> Pending Verification (1&ndash;2 Days)</span>
+                    {% elif card.is_desk_pending %}
+                        <span class="badge text-bg-warning text-dark"><i class="fa-solid fa-building me-1"></i> Pending Desk Payment</span>
+                    {% else %}
+                        <span class="badge text-bg-primary">{{ c.get_learning_mode_display }}</span>
+                    {% endif %}
+                </div>
+
+                <h2 class="h5 mb-1">{{ c.title }}</h2>
+                <p class="small text-muted mb-2">{{ c.short_summary }}</p>
+
+                <div class="d-flex flex-wrap gap-3 small mb-3">
+                    <span><strong>Duration:</strong> {{ c.duration }}</span>
+                    <span>
+                        <strong>First-Time Admission Fee:</strong>
+                        {% if card.fee > 0 %}
+                            <span class="text-primary fw-bold">INR {{ card.fee }}</span>
+                        {% else %}
+                            <span class="text-muted">Confirm at Institute Desk</span>
+                        {% endif %}
+                    </span>
+                    {% if card.monthly_fee > 0 %}
+                    <span><strong>Monthly Tuition:</strong> <span class="text-dark fw-semibold">INR {{ card.monthly_fee }}/mo</span></span>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if card.is_enrolled %}
+            <div class="border-top pt-3 d-flex justify-content-between align-items-center">
+                <span class="small text-success fw-semibold">Active in your Student Portal</span>
+                <a href="{% url 'students:syllabus' c.id %}" class="btn btn-amb-primary btn-sm">Open Syllabus</a>
+            </div>
+            {% else %}
+                {% if card.is_online_pending %}
+                <div class="alert alert-info small py-2 mb-3">
+                    <strong><i class="fa-solid fa-clock me-1"></i> Institute Verification In Progress (1&ndash;2 Working Days):</strong>
+                    Your UTR / Transaction ID <code>{{ card.pending_payment.payment_reference }}</code> has been submitted. Our institute team will match your payment with our bank/UPI statement within <strong>1&ndash;2 working days</strong> and activate your course enrolment.
+                </div>
+                {% elif card.is_desk_pending %}
+                <div class="alert alert-warning small py-2 mb-3">
+                    <strong>Desk Visit Pending:</strong> Please visit our Institute Desk at <strong>{{ institute_location }}</strong> to pay &amp; activate, or submit your online UPI UTR/Reference below for verification within 1&ndash;2 working days.
+                </div>
+                {% endif %}
+
+                <div class="border-top pt-3">
+                    {% if card.fee > 0 and razorpay_active %}
+                    <form class="mb-3 js-rzp-admission-form" data-adm-fee="{{ card.fee }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="course_id" value="{{ c.id }}">
+                        <div class="fw-semibold small text-primary mb-2">
+                            <i class="fa-solid fa-credit-card me-1"></i> Option 1: Pay Admission Fee via Razorpay (Buy from Home)
+                        </div>
+                        <div class="row g-2">
+                            {% if card.batches %}
+                            <div class="col-12">
+                                <select name="batch_id" class="form-select form-select-sm" aria-label="Preferred Batch">
+                                    <option value="">Any Available Batch (Recommended)</option>
+                                    {% for b in card.batches %}
+                                    <option value="{{ b.id }}">{{ b.name }} ({{ b.timing_label }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% endif %}
+                        </div>
+                        <button type="submit" class="btn btn-amb-primary btn-sm w-100 mt-2" data-rzp-trigger>
+                            <i class="fa-solid fa-shield-halved me-1"></i> Pay Admission Fee INR {{ card.fee }} via Razorpay
+                        </button>
+                    </form>
+                    {% elif card.fee <= 0 %}
+                    <div class="alert alert-secondary small py-2 mb-3">
+                        Admission fee has not been configured by Admin yet &mdash; purchase must be completed at our Institute Desk.
+                    </div>
+                    {% endif %}
+
+                    {% if card.fee > 0 and online_methods %}
+                    <div class="mb-3">
+                        <button class="btn btn-link btn-sm p-0 text-decoration-none small text-muted" type="button" data-bs-toggle="collapse" data-bs-target="#manualUtrBox{{ c.id }}">
+                            Already sent manual UPI/Bank transfer? Submit UTR ID (1&ndash;2 day verification)
+                        </button>
+                        <div class="collapse mt-2" id="manualUtrBox{{ c.id }}">
+                            <form method="post" class="border rounded-3 p-2 bg-light" data-loading-submit>
+                                {% csrf_token %}
+                                <input type="hidden" name="course_id" value="{{ c.id }}">
+                                <input type="hidden" name="purchase_mode" value="online">
+                                <div class="row g-2">
+                                    <div class="col-sm-6">
+                                        <select name="payment_method" class="form-select form-select-sm" required aria-label="Online Payment Method">
+                                            {% for val, label in online_methods %}
+                                            <option value="{{ val }}">{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <input type="text" name="payment_reference" class="form-control form-control-sm" placeholder="UTR / Transaction ID *" minlength="4" required>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-outline-primary btn-sm w-100 mt-2">
+                                    Submit UTR for Verification
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <form method="post" class="border-top pt-2" data-loading-submit>
+                        {% csrf_token %}
+                        <input type="hidden" name="course_id" value="{{ c.id }}">
+                        <input type="hidden" name="purchase_mode" value="desk">
+                        <div class="small text-muted mb-2">
+                            <i class="fa-solid fa-store me-1"></i> Option 2: Not paying online? You must come to our Institute Desk (<strong>{{ institute_location }}</strong>) to purchase.
+                        </div>
+                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                            {% if card.is_desk_pending %}Desk Visit Requested (Re-confirm){% else %}Book Desk Visit (Pay at Institute Desk){% endif %}
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endwith %}
+    {% empty %}
+    <div class="col-12">
+        <div class="amb-card p-4 text-center text-muted">
+            No published courses are available for purchase right now. Check back soon or submit an <a href="{% url 'admissions:admission' %}">Enquiry</a>.
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% if razorpay_active %}
+{% include "students/_razorpay_checkout.html" %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".js-rzp-admission-form").forEach((form) => {
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            window.ambStartRazorpayOrder("{% url 'students:razorpay_admission_order' %}", form);
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Alumni &amp; Job Placements | AMBITION Government Job Academy{% endblock %}
+{% block content %}
+<section class="amb-page-header">
+    <div class="container">
+        <h1 class="h2 mb-2">Alumni &amp; Government Job Placements</h1>
+        <p class="text-white-50 mb-0">Celebrating our passed-out students placed across central and state government departments.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <!-- Placement Breakdown Summary -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="amb-stat-card navy h-100">
+                    <div class="small text-muted">Total Passed-Out &amp; Placed Alumni</div>
+                    <div class="h2 mb-0 text-primary">{{ total_alumni }}</div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="amb-card p-3 h-100">
+                    <div class="small fw-semibold text-muted mb-2">Placements by Sector &amp; Job Designation</div>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% for grp in job_breakdown %}
+                        <a href="?category={{ grp.job_category|urlencode }}" class="badge rounded-pill text-bg-primary text-decoration-none px-3 py-2">
+                            {{ grp.job_category }}: {{ grp.count }}
+                        </a>
+                        {% endfor %}
+                        {% for role in role_breakdown %}
+                        <span class="badge rounded-pill text-bg-light border text-dark px-3 py-2">
+                            {{ role.job_title }}{% if role.organization %} ({{ role.organization }}){% endif %}: {{ role.count }}
+                        </span>
+                        {% endfor %}
+                        {% if not job_breakdown and not role_breakdown %}
+                        <span class="small text-muted">No placement categories published yet.</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <form method="get" class="amb-card p-3 mb-4 row g-2 align-items-end">
+            <div class="col-md-5">
+                <label for="alum-q" class="form-label small fw-semibold mb-1">Search Alumni, Job, Department, or Exam</label>
+                <input id="alum-q" type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="e.g., Station Master, SSC CGL, Railways...">
+            </div>
+            <div class="col-md-3">
+                <label for="alum-cat" class="form-label small fw-semibold mb-1">Job Sector</label>
+                <select id="alum-cat" name="category" class="form-select form-select-sm">
+                    <option value="">All Sectors</option>
+                    {% for c in categories_list %}
+                    <option value="{{ c }}" {% if selected_category|lower == c|lower %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label for="alum-yr" class="form-label small fw-semibold mb-1">Passing Year</label>
+                <select id="alum-yr" name="year" class="form-select form-select-sm">
+                    <option value="">All Years</option>
+                    {% for y in years_list %}
+                    <option value="{{ y }}" {% if selected_year == y|stringformat:'s' %}selected{% endif %}>{{ y }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'results:alumni_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+
+        <!-- Promotional Poster & Alumni Cards -->
+        <div class="row g-4">
+            {% for alum in alumni_list %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card h-100 overflow-hidden d-flex flex-column">
+                    {% if alum.display_image %}
+                    <div class="bg-dark position-relative" style="height:240px;">
+                        <img src="{{ alum.display_image.url }}" alt="{{ alum.student_name }} — {{ alum.job_title }}" class="w-100 h-100 object-fit-cover">
+                        <span class="badge text-bg-warning text-dark position-absolute top-0 end-0 m-2 shadow-sm">{{ alum.passing_year }}</span>
+                    </div>
+                    {% else %}
+                    <div class="p-4 text-white d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #101D3A, #1E3A8A);">
+                        <div>
+                            <div class="small text-warning fw-bold">PLACED ALUMNI</div>
+                            <div class="h5 text-white mb-0">{{ alum.student_name }}</div>
+                        </div>
+                        <span class="badge text-bg-warning text-dark">{{ alum.passing_year }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="p-4 d-flex flex-column flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <h2 class="h5 mb-0">{{ alum.student_name }}</h2>
+                            {% if alum.job_category %}<span class="amb-badge-soft">{{ alum.job_category }}</span>{% endif %}
+                        </div>
+                        <div class="fw-semibold text-primary small mb-1">
+                            <i class="fa-solid fa-award me-1"></i>{{ alum.job_summary }}
+                        </div>
+                        <div class="small text-muted mb-2">
+                            Exam Cleared: <strong>{{ alum.exam_cleared }}</strong> ({{ alum.passing_year }})
+                            {% if alum.rank_or_roll %} &bull; {{ alum.rank_or_roll }}{% endif %}
+                        </div>
+                        {% if alum.course %}<div class="small text-muted mb-1">Course: {{ alum.course.title }}</div>{% endif %}
+                        {% if alum.batch_label %}<div class="small text-muted mb-2">Batch: {{ alum.batch_label }}</div>{% endif %}
+                        {% if alum.testimonial_quote %}
+                        <p class="small fst-italic text-muted mt-auto mb-0 border-top pt-2">"{{ alum.testimonial_quote }}"</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12">
+                <div class="amb-card p-5 text-center text-muted">
+                    No verified alumni placements match the selected filters.
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

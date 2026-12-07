@@ -5,13 +5,12 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 
 from core.validators import normalize_indian_mobile, validate_image_file
-from courses.models import Course
 
 from .models import User
 
 
 class StudentRegistrationForm(forms.Form):
-    """Public student registration with privacy acknowledgement and optional marketing consent."""
+    """Public student registration with personal details, privacy acknowledgement, and optional marketing consent."""
 
     full_name = forms.CharField(
         max_length=150,
@@ -23,12 +22,6 @@ class StudentRegistrationForm(forms.Form):
     mobile_number = forms.CharField(
         max_length=15,
         widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "10-digit Indian mobile number"}),
-    )
-    course_interest = forms.ModelChoiceField(
-        queryset=Course.objects.filter(is_published=True, is_active=True),
-        required=False,
-        empty_label="Select interested course (optional)",
-        widget=forms.Select(attrs={"class": "form-select"}),
     )
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={"class": "form-control", "placeholder": "Minimum 8 characters"}),

@@ -140,6 +140,79 @@ class SiteSetting(TimeStampedModel):
         default=Decimal("0.00"),
         help_text="Default Monthly Tuition Fee (INR) pre-filled in fee collection and due schedules.",
     )
+    billing_start_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Monthly billing starts after this date; generated dues automatically open on the 25th of each month.",
+    )
+    razorpay_enabled = models.BooleanField(
+        default=True,
+        help_text="Enable online fee payments via Razorpay.",
+    )
+    enable_cash = models.BooleanField(
+        default=True,
+        help_text="Allow Offline — Cash payments at Institute Desk.",
+    )
+    enable_google_pay = models.BooleanField(
+        default=True,
+        help_text="Allow Online — Google Pay (GPay) payments.",
+    )
+    enable_phonepe = models.BooleanField(
+        default=True,
+        help_text="Allow Online — PhonePe payments.",
+    )
+    enable_upi = models.BooleanField(
+        default=True,
+        help_text="Allow Online — Other UPI / QR payments.",
+    )
+    enable_bank_transfer = models.BooleanField(
+        default=True,
+        help_text="Allow Online — Bank Transfer / NEFT / IMPS payments.",
+    )
+    enable_cheque = models.BooleanField(
+        default=True,
+        help_text="Allow Offline — Cheque payments.",
+    )
+    razorpay_key_id = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Razorpay API Key ID (e.g., rzp_live_... or rzp_test_...).",
+    )
+    razorpay_key_secret = models.CharField(
+        max_length=180,
+        blank=True,
+        help_text="Razorpay API Key Secret (kept hidden after saving).",
+    )
+    razorpay_webhook_secret = models.CharField(
+        max_length=180,
+        blank=True,
+        help_text="Razorpay Webhook Secret for server-to-server payment settlement confirmation.",
+    )
+    razorpay_account_label = models.CharField(
+        max_length=150,
+        blank=True,
+        help_text="Beneficiary / Merchant Legal Name linked with Razorpay.",
+    )
+    settlement_bank_name = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Bank name where Razorpay settles funds (e.g., State Bank of India, HDFC Bank).",
+    )
+    settlement_account_masked = models.CharField(
+        max_length=40,
+        blank=True,
+        help_text="Last 4 digits or masked Bank Account # linked to Razorpay (e.g., XXXX1234).",
+    )
+    settlement_ifsc = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="IFSC code of your Razorpay settlement bank branch.",
+    )
+    settlement_upi_id = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Merchant UPI ID / VPA linked to Razorpay (optional).",
+    )
     is_setup_completed = models.BooleanField(default=False)
 
     class Meta:

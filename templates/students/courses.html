@@ -1,7 +1,10 @@
 {% extends "students/base_student.html" %}
 {% block title %}My Courses | AMBITION{% endblock %}
 {% block student_content %}
-<h1 class="h3 mb-4">My Enrolled Courses</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <h1 class="h3 mb-0">My Enrolled Courses</h1>
+    <a href="{% url 'students:purchase_courses' %}" class="btn btn-amb-gold btn-sm"><i class="fa-solid fa-cart-shopping me-1"></i> Purchase New Course</a>
+</div>
 <div class="row g-3">
     {% for e in enrolments %}
     <div class="col-md-6">

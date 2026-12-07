@@ -300,4 +300,101 @@
     </div>
 </section>
 
+<!-- Alumni & Placed Students Showcase (Homepage Bottom Section) -->
+<section class="py-5 border-top" id="alumni-showcase" style="background: linear-gradient(180deg, #F8FAFC 0%, #EEF4FF 100%);">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <span class="amb-badge-gold mb-2"><i class="fa-solid fa-user-tie"></i> Our Pride &bull; Alumni Wall</span>
+                <h2 class="h3 mb-1">Passed-Out &amp; Placed Alumni Showcase</h2>
+                <p class="text-muted small mb-0">Verified selections and government job placements from AMBITION Government Job Academy.</p>
+            </div>
+            <a href="{% url 'results:alumni_list' %}" class="btn btn-amb-primary btn-sm">
+                View All Alumni &amp; Placements &rarr;
+            </a>
+        </div>
+
+        <!-- Pass-out & Job Placement Breakdown Summary -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="amb-stat-card navy h-100">
+                    <div class="small text-muted">Total Passed-Out &amp; Placed Alumni</div>
+                    <div class="h2 mb-1 text-primary">{{ alumni_total_count }}</div>
+                    <div class="small text-muted">Verified &amp; published selections</div>
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="amb-card p-3 h-100 d-flex flex-column justify-content-center">
+                    <div class="small fw-semibold text-muted mb-2"><i class="fa-solid fa-briefcase text-primary me-1"></i> Placements by Sector &amp; Job Role</div>
+                    {% if alumni_job_breakdown or alumni_role_breakdown %}
+                    <div class="d-flex flex-wrap gap-2">
+                        {% for grp in alumni_job_breakdown %}
+                        <a href="{% url 'results:alumni_list' %}?category={{ grp.job_category|urlencode }}" class="badge rounded-pill text-bg-primary text-decoration-none px-3 py-2">
+                            {{ grp.job_category }}: {{ grp.count }}
+                        </a>
+                        {% endfor %}
+                        {% for role in alumni_role_breakdown %}
+                        <span class="badge rounded-pill text-bg-light border text-dark px-3 py-2">
+                            {{ role.job_title }}{% if role.organization %} ({{ role.organization }}){% endif %} &times; {{ role.count }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="small text-muted">Placement statistics will appear automatically as verified alumni profiles are published.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Promotional Alumni Poster & Photo Cards -->
+        {% if alumni_showcase %}
+        <div class="row g-4">
+            {% for alum in alumni_showcase %}
+            <div class="col-md-6 col-lg-4">
+                <div class="amb-card h-100 overflow-hidden d-flex flex-column">
+                    {% if alum.display_image %}
+                    <div class="bg-dark position-relative" style="height:220px;">
+                        <img src="{{ alum.display_image.url }}" alt="{{ alum.student_name }} — {{ alum.job_title }}" class="w-100 h-100 object-fit-cover">
+                        <span class="badge text-bg-warning text-dark position-absolute top-0 end-0 m-2 shadow-sm">{{ alum.passing_year }}</span>
+                    </div>
+                    {% else %}
+                    <div class="p-4 text-white d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #101D3A, #1E3A8A);">
+                        <div>
+                            <div class="small text-warning fw-bold">CONGRATULATIONS</div>
+                            <div class="h5 text-white mb-0">{{ alum.student_name }}</div>
+                        </div>
+                        <span class="badge text-bg-warning text-dark">{{ alum.passing_year }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="p-4 d-flex flex-column flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <h3 class="h5 mb-0">{{ alum.student_name }}</h3>
+                            {% if alum.job_category %}<span class="amb-badge-soft">{{ alum.job_category }}</span>{% endif %}
+                        </div>
+                        <div class="fw-semibold text-primary small mb-1">
+                            <i class="fa-solid fa-award me-1"></i>{{ alum.job_summary }}
+                        </div>
+                        <div class="small text-muted mb-2">
+                            Exam: <strong>{{ alum.exam_cleared }}</strong> ({{ alum.passing_year }})
+                            {% if alum.rank_or_roll %} &bull; {{ alum.rank_or_roll }}{% endif %}
+                        </div>
+                        {% if alum.course %}
+                        <div class="small text-muted mb-2">Course: {{ alum.course.title }}</div>
+                        {% endif %}
+                        {% if alum.testimonial_quote %}
+                        <p class="small fst-italic text-muted mt-auto mb-0 border-top pt-2">"{{ alum.testimonial_quote|truncatechars:130 }}"</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="amb-card p-4 text-center text-muted small">
+            Published alumni posters and placement stories will be showcased here once verified by the AMBITION administration.
+        </div>
+        {% endif %}
+    </div>
+</section>
+
 {% endblock %}

@@ -1,0 +1,137 @@
+<!-- Shared Razorpay Live Checkout + Local Signed Sandbox Modal -->
+<div class="modal fade" id="ambRazorpaySandboxModal" tabindex="-1" aria-labelledby="ambRazorpaySandboxTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title h6 mb-0" id="ambRazorpaySandboxTitle">
+                    <i class="fa-solid fa-shield-halved me-1"></i> Razorpay Checkout (Test Sandbox)
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="alert alert-info py-2 mb-3">
+                    Live Razorpay keys are not set in <code>.env</code> yet, so signed local Sandbox Checkout is active. Once you add <code>RAZORPAY_KEY_ID</code> &amp; <code>RAZORPAY_KEY_SECRET</code>, the live Razorpay gateway popup opens automatically.
+                </div>
+                <div class="border rounded-3 p-3 bg-light mb-3">
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Course</span><strong id="rzpSbCourse">-</strong></div>
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Details</span><span id="rzpSbDesc" class="fw-semibold">-</span></div>
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Order ID</span><code id="rzpSbOrder">-</code></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Payable Amount</span><strong class="text-primary fs-6">INR <span id="rzpSbAmount">0.00</span></strong></div>
+                </div>
+                <div class="text-danger small d-none mb-2" id="rzpSbError"></div>
+                <button type="button" class="btn btn-success w-100" id="rzpSbConfirmBtn">
+                    <i class="fa-solid fa-circle-check me-1"></i> Complete Razorpay Test Payment
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if razorpay_live_mode %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endif %}
+<script>
+window.ambGetCookie = function(name) {
+    const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+    return match ? decodeURIComponent(match[2]) : "";
+};
+
+window.ambVerifyRazorpayPayment = async function(payload, errorEl) {
+    const body = new URLSearchParams({
+        razorpay_order_id: payload.razorpay_order_id,
+        razorpay_payment_id: payload.razorpay_payment_id,
+        razorpay_signature: payload.razorpay_signature,
+    });
+    const resp = await fetch("{% url 'students:razorpay_callback' %}", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-CSRFToken": window.ambGetCookie("csrftoken"),
+        },
+        body: body.toString(),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+        if (errorEl) {
+            errorEl.textContent = data.error || "Payment verification failed.";
+            errorEl.classList.remove("d-none");
+        } else {
+            alert(data.error || "Payment verification failed.");
+        }
+        return;
+    }
+    window.location.href = data.redirect_url || window.location.href;
+};
+
+window.ambStartRazorpayOrder = async function(orderEndpoint, formEl) {
+    const formData = new FormData(formEl);
+    const submitBtn = formEl.querySelector("button[type='submit'], button[data-rzp-trigger]");
+    const origHtml = submitBtn ? submitBtn.innerHTML : "";
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Preparing Razorpay...';
+    }
+    try {
+        const resp = await fetch(orderEndpoint, {
+            method: "POST",
+            headers: {"X-CSRFToken": window.ambGetCookie("csrftoken")},
+            body: formData,
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            alert(data.error || "Could not create Razorpay order.");
+            return;
+        }
+
+        if (data.mode === "live" && typeof window.Razorpay === "function") {
+            const rzp = new window.Razorpay({
+                key: data.key_id,
+                amount: data.amount,
+                currency: data.currency || "INR",
+                name: "{{ site_settings.institute_name|escapejs }}",
+                description: data.description,
+                order_id: data.order_id,
+                prefill: data.prefill || {},
+                theme: {color: "#0b2447"},
+                handler: function(response) {
+                    window.ambVerifyRazorpayPayment(response);
+                },
+            });
+            rzp.open();
+            return;
+        }
+
+        // Signed Sandbox Modal when live merchant keys are not configured
+        const modalEl = document.getElementById("ambRazorpaySandboxModal");
+        document.getElementById("rzpSbCourse").textContent = data.course_title || "-";
+        document.getElementById("rzpSbDesc").textContent = data.description || "-";
+        document.getElementById("rzpSbOrder").textContent = data.order_id || "-";
+        document.getElementById("rzpSbAmount").textContent = data.amount_inr || "0.00";
+        const errBox = document.getElementById("rzpSbError");
+        errBox.classList.add("d-none");
+
+        const confirmBtn = document.getElementById("rzpSbConfirmBtn");
+        confirmBtn.disabled = false;
+        confirmBtn.onclick = async () => {
+            confirmBtn.disabled = true;
+            await window.ambVerifyRazorpayPayment(
+                {
+                    razorpay_order_id: data.order_id,
+                    razorpay_payment_id: data.sandbox_payment_id,
+                    razorpay_signature: data.sandbox_signature,
+                },
+                errBox
+            );
+            confirmBtn.disabled = false;
+        };
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    } catch (err) {
+        alert("Network error connecting to payment service.");
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = origHtml;
+        }
+    }
+};
+</script>

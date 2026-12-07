@@ -299,3 +299,166 @@ def settle_pending_monthly_dues(
         remaining -= alloc
 
     return pr
+
+
+def auto_generate_monthly_bills_as_of(ref_date: date | None = None, *, student=None) -> dict:
+    """
+    Automatically generate pending monthly bills from the 25th of each month
+    strictly on/after the Admin-configured `SiteSetting.billing_start_date` and student's enrolment date.
+    """
+    from core.models import SiteSetting
+
+    site = SiteSetting.get_solo()
+    billing_start = site.billing_start_date
+    monthly_fee = site.default_monthly_fee or Decimal("0.00")
+    if not billing_start or monthly_fee <= Decimal("0.00"):
+        return {"created": 0, "skipped": 0}
+
+    today = ref_date or timezone.localdate()
+    enrolments_qs = Enrolment.objects.filter(
+        status=Enrolment.Status.ACTIVE,
+        student__is_active=True,
+    ).select_related("student", "course")
+    if student is not None:
+        enrolments_qs = enrolments_qs.filter(student=student)
+
+    created = 0
+    skipped = 0
+    with transaction.atomic():
+        for enr in enrolments_qs:
+            enrolled_dt = enr.enrolled_at or today
+            eff_start = max(billing_start, enrolled_dt)
+            y, m = eff_start.year, eff_start.month
+            steps = 0
+            while (y, m) <= (today.year, today.month) and steps < 60:
+                window_start, due_date = compute_month_billing_window(
+                    y, m, window_start_day=25, next_month_due_day=7
+                )
+                if window_start >= eff_start and window_start <= today:
+                    _, was_created = MonthlyFeeSchedule.objects.get_or_create(
+                        student=enr.student,
+                        course=enr.course,
+                        billing_year=y,
+                        billing_month=m,
+                        defaults={
+                            "enrolment": enr,
+                            "fee_amount": monthly_fee,
+                            "window_start_date": window_start,
+                            "due_date": due_date,
+                            "status": MonthlyFeeSchedule.Status.PENDING,
+                        },
+                    )
+                    if was_created:
+                        created += 1
+                    else:
+                        skipped += 1
+                if m == 12:
+                    y, m = y + 1, 1
+                else:
+                    m += 1
+                steps += 1
+
+    return {"created": created, "skipped": skipped}
+
+
+@transaction.atomic
+def clear_single_generated_due(
+    *,
+    schedule: MonthlyFeeSchedule,
+    payment_method: str = PaymentRecord.Method.CASH,
+    payment_reference: str = "",
+    payment_date: date | None = None,
+    notes: str = "",
+    recorded_by=None,
+) -> PaymentRecord:
+    """Clear a single pending or partially paid MonthlyFeeSchedule bill (online or at Institute Desk)."""
+    locked = (
+        MonthlyFeeSchedule.objects.select_for_update()
+        .select_related("student", "course", "enrolment")
+        .get(pk=schedule.pk)
+    )
+    if locked.status not in {MonthlyFeeSchedule.Status.PENDING, MonthlyFeeSchedule.Status.PARTIAL}:
+        raise ValueError("This generated bill is already paid or waived.")
+    due_amount = locked.pending_amount
+    if due_amount <= Decimal("0.00"):
+        raise ValueError("No pending balance remains on this generated bill.")
+
+    pay_date = payment_date or timezone.localdate()
+    enrolment = locked.enrolment or Enrolment.objects.filter(student=locked.student, course=locked.course).first()
+    pr = PaymentRecord.objects.create(
+        student=locked.student,
+        enrolment=enrolment,
+        course=locked.course,
+        payment_plan=PaymentRecord.PaymentPlan.SINGLE_MONTH,
+        billing_start_year=locked.billing_year,
+        billing_start_month=locked.billing_month,
+        months_covered=1,
+        monthly_fee=locked.fee_amount,
+        coverage_label=f"{locked.month_label} (Generated Bill)",
+        total_fee=locked.fee_amount,
+        amount_paid=due_amount,
+        payment_date=pay_date,
+        payment_method=payment_method,
+        payment_reference=payment_reference,
+        status=PaymentRecord.Status.PAID,
+        notes=notes or f"Cleared generated bill for {locked.month_label}.",
+        recorded_by=recorded_by,
+    )
+    locked.amount_paid = locked.fee_amount
+    locked.status = MonthlyFeeSchedule.Status.PAID
+    locked.payment_record = pr
+    locked.save(update_fields=["amount_paid", "status", "payment_record", "updated_at"])
+    return pr
+
+
+PAYMENT_METHOD_TOGGLE_FIELDS = {
+    PaymentRecord.Method.RAZORPAY: "razorpay_enabled",
+    PaymentRecord.Method.CASH: "enable_cash",
+    PaymentRecord.Method.GOOGLE_PAY: "enable_google_pay",
+    PaymentRecord.Method.PHONEPE: "enable_phonepe",
+    PaymentRecord.Method.UPI_OFFLINE: "enable_upi",
+    PaymentRecord.Method.BANK_TRANSFER: "enable_bank_transfer",
+    PaymentRecord.Method.CHEQUE: "enable_cheque",
+}
+
+
+def is_payment_method_enabled(method: str, site=None) -> bool:
+    """Return True when the given PaymentRecord.Method value is enabled in Admin SiteSetting."""
+    from django.conf import settings
+    from core.models import SiteSetting
+
+    if method not in dict(PaymentRecord.Method.choices):
+        return False
+    if site is None:
+        site = SiteSetting.get_solo()
+    if method == PaymentRecord.Method.RAZORPAY and not bool(getattr(settings, "RAZORPAY_ENABLED", True)):
+        return False
+    field_name = PAYMENT_METHOD_TOGGLE_FIELDS.get(method)
+    if not field_name:
+        return True
+    return bool(getattr(site, field_name, True))
+
+
+def get_enabled_payment_methods(
+    site=None,
+    *,
+    online_only: bool = False,
+    include_razorpay: bool = True,
+    preserve_method: str | None = None,
+) -> list[tuple[str, str]]:
+    """Return enabled (value, label) tuples from PaymentRecord.Method according to Admin switches."""
+    from core.models import SiteSetting
+
+    if site is None:
+        site = SiteSetting.get_solo()
+
+    online_set = {m.value for m in PaymentRecord.ONLINE_METHODS}
+    enabled: list[tuple[str, str]] = []
+    for val, label in PaymentRecord.Method.choices:
+        if val == PaymentRecord.Method.RAZORPAY and not include_razorpay:
+            continue
+        if online_only and val not in online_set:
+            continue
+        if is_payment_method_enabled(val, site=site) or (preserve_method and val == preserve_method):
+            enabled.append((val, label))
+    return enabled

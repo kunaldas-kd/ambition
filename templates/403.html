@@ -8,7 +8,11 @@
         <p class="text-muted mx-auto mb-4" style="max-width:520px;">
             AMBITION enforces role-based access control on student records, faculty tools, and administrative workflows.
         </p>
-        <a href="{% url 'core:home' %}" class="btn btn-amb-primary">Go to Homepage</a>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="{% url 'core:home' %}" class="btn btn-amb-primary">Go to Homepage</a>
+            <a href="{% url 'accounts:login' %}" class="btn btn-outline-primary">Student Login</a>
+            <a href="{% url 'accounts:admin_login' %}" class="btn btn-outline-secondary">Admin &amp; Faculty Login</a>
+        </div>
     </div>
 </section>
 {% endblock %}

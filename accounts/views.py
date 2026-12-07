@@ -2,7 +2,6 @@
 import logging
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
@@ -18,6 +17,14 @@ from students.models import StudentProfile
 
 from .forms import AdminRegistrationForm, LoginForm, StudentRegistrationForm
 from .models import User
+from .portal_sessions import (
+    PORTAL_ADMIN,
+    PORTAL_FACULTY,
+    PORTAL_STUDENT,
+    VALID_PORTALS,
+    login_to_portal,
+    logout_portal,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +52,7 @@ def _portal_login(
     request,
     *,
     allowed_roles: set[str],
+    portal_keys: set[str],
     template_name: str,
     portal_label: str,
     rejection_message: str,
@@ -52,31 +60,26 @@ def _portal_login(
     allowed_next_prefixes: tuple[str, ...],
     extra_context: dict | None = None,
 ):
-    """Authenticate a user strictly within their designated portal (Student vs Admin vs Faculty)."""
+    """Authenticate a user strictly within their designated portal while allowing parallel multi-portal sessions."""
     ctx_extra = extra_context or {}
-    if request.user.is_authenticated:
-        if request.method == "GET" and request.user.role in allowed_roles:
-            target_route = default_redirect_name(request.user) if callable(default_redirect_name) else default_redirect_name
+    portal_users = getattr(request, "portal_users", {}) or {}
+    next_url = request.POST.get("next") or request.GET.get("next") or ""
+
+    if request.method == "GET":
+        # Redirect only when the portal this login targets is already authenticated in parallel
+        if portal_keys == {PORTAL_STUDENT} and PORTAL_STUDENT in portal_users:
+            student_user = portal_users[PORTAL_STUDENT]
+            target_route = default_redirect_name(student_user) if callable(default_redirect_name) else default_redirect_name
             return redirect(target_route)
-        return render(
-            request,
-            template_name,
-            {
-                "form": LoginForm(request),
-                "next": "",
-                "portal_mismatch_error": (
-                    f"You are currently signed in as {request.user.get_role_display()}. "
-                    f"Please log out before signing in to the {portal_label}."
-                ),
-                **ctx_extra,
-            },
-            status=403,
-        )
+        if next_url and next_url.startswith("/") and not next_url.startswith("//"):
+            if next_url.startswith("/faculty/") and PORTAL_FACULTY in portal_users:
+                return redirect(next_url)
+            if (next_url.startswith("/dashboard/") or next_url.startswith("/django-admin/")) and PORTAL_ADMIN in portal_users:
+                return redirect(next_url)
 
     ip = _client_ip(request)
     rate_key = f"login_attempts:{ip}"
     attempts = cache.get(rate_key, 0)
-    next_url = request.POST.get("next") or request.GET.get("next") or ""
 
     if request.method == "POST":
         if attempts >= 15:
@@ -98,7 +101,7 @@ def _portal_login(
                 form.add_error(None, rejection_message)
                 return render(request, template_name, {"form": form, "next": next_url, **ctx_extra}, status=403)
 
-            login(request, user)
+            login_to_portal(request, user)
             cache.delete(rate_key)
             AuditLog.record(request, "USER_LOGIN", f"User {user.email} logged in via {portal_label}.", "User", user.id)
             prefixes = allowed_next_prefixes(user) if callable(allowed_next_prefixes) else allowed_next_prefixes
@@ -126,6 +129,7 @@ def login_view(request):
     return _portal_login(
         request,
         allowed_roles={User.Role.STUDENT},
+        portal_keys={PORTAL_STUDENT},
         template_name="accounts/login.html",
         portal_label="Student Portal",
         rejection_message=(
@@ -152,9 +156,11 @@ def _is_institute_admin_registered() -> bool:
 @require_http_methods(["GET", "POST"])
 def admin_login_view(request):
     """Unified Admin, Staff & Faculty Login Portal — rejects Student accounts and routes each role to its allowed dashboard."""
+    portal_users = getattr(request, "portal_users", {}) or {}
     return _portal_login(
         request,
         allowed_roles=set(STAFF_ROLES) | {User.Role.FACULTY},
+        portal_keys={PORTAL_ADMIN, PORTAL_FACULTY},
         template_name="accounts/admin_login.html",
         portal_label="Admin & Faculty Portal",
         rejection_message=(
@@ -163,7 +169,11 @@ def admin_login_view(request):
         ),
         default_redirect_name=lambda u: "dashboard:home" if u.can_access_admin_dashboard else "faculty:dashboard",
         allowed_next_prefixes=lambda u: ("/dashboard/", "/django-admin/") if u.can_access_admin_dashboard else ("/faculty/",),
-        extra_context={"show_admin_register": not _is_institute_admin_registered()},
+        extra_context={
+            "show_admin_register": not _is_institute_admin_registered(),
+            "active_admin_user": portal_users.get(PORTAL_ADMIN),
+            "active_faculty_user": portal_users.get(PORTAL_FACULTY),
+        },
     )
 
 
@@ -182,9 +192,12 @@ def faculty_login_view(request):
 
 @require_http_methods(["POST"])
 def logout_view(request):
-    if request.user.is_authenticated:
-        AuditLog.record(request, "USER_LOGOUT", f"User {request.user.email} logged out.", "User", request.user.id)
-    logout(request)
+    portal = (request.POST.get("portal") or "").strip()
+    portal_users = getattr(request, "portal_users", {}) or {}
+    target_user = portal_users.get(portal) if portal in VALID_PORTALS else (request.user if request.user.is_authenticated else None)
+    if target_user is not None and getattr(target_user, "is_authenticated", False):
+        AuditLog.record(request, "USER_LOGOUT", f"User {target_user.email} logged out.", "User", target_user.id)
+    logout_portal(request, portal if portal in VALID_PORTALS else None)
     messages.info(request, "You have been logged out securely.")
     next_url = (request.POST.get("next") or "").strip()
     if next_url in {
@@ -200,21 +213,9 @@ def logout_view(request):
 
 @require_http_methods(["GET", "POST"])
 def register_view(request):
-    if request.user.is_authenticated:
-        if request.user.is_student_user:
-            return redirect("students:dashboard")
-        return render(
-            request,
-            "accounts/register.html",
-            {
-                "form": StudentRegistrationForm(),
-                "portal_mismatch_error": (
-                    f"You are currently signed in as {request.user.get_role_display()}. "
-                    "Please log out first before registering or signing in as a Student."
-                ),
-            },
-            status=403,
-        )
+    portal_users = getattr(request, "portal_users", {}) or {}
+    if PORTAL_STUDENT in portal_users:
+        return redirect("students:dashboard")
 
     if request.method == "POST":
         form = StudentRegistrationForm(request.POST)
@@ -231,7 +232,6 @@ def register_view(request):
                     user=user,
                     full_name=form.cleaned_data["full_name"],
                     mobile=form.cleaned_data["mobile_number"],
-                    course_interest=form.cleaned_data.get("course_interest"),
                     privacy_acknowledged_at=timezone.now(),
                 )
                 NotificationPreference.objects.create(
@@ -265,7 +265,7 @@ def register_view(request):
                     )
                 AuditLog.record(user, "STUDENT_REGISTERED", f"New student registered: {user.email}", "User", user.id)
 
-            login(request, user)
+            login_to_portal(request, user)
             messages.success(request, "Welcome to AMBITION! Your student account has been created.")
             return redirect("students:dashboard")
     else:
@@ -277,21 +277,9 @@ def register_view(request):
 @require_http_methods(["GET", "POST"])
 def admin_register_view(request):
     """Register the initial AMBITION Administrator; closed permanently once institute is registered."""
-    if request.user.is_authenticated:
-        if request.user.can_access_admin_dashboard:
-            return redirect("dashboard:home")
-        return render(
-            request,
-            "accounts/admin_register.html",
-            {
-                "form": AdminRegistrationForm(),
-                "portal_mismatch_error": (
-                    f"You are currently signed in as {request.user.get_role_display()}. "
-                    "Please log out first before registering an Administrator account."
-                ),
-            },
-            status=403,
-        )
+    portal_users = getattr(request, "portal_users", {}) or {}
+    if PORTAL_ADMIN in portal_users:
+        return redirect("dashboard:home")
 
     if _is_institute_admin_registered():
         return render(
@@ -365,7 +353,7 @@ def admin_register_view(request):
                     institution.id,
                 )
 
-            login(request, user)
+            login_to_portal(request, user)
             messages.success(
                 request,
                 f"AMBITION Admin account created. {user.email} is now set as the sender email for reminders, campaigns, and notifications.",

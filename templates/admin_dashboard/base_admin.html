@@ -41,6 +41,7 @@
             <a class="amb-sidebar-link {% if cur == 'notices' %}active{% endif %}" href="{% url 'dashboard:notices' %}"><i class="fa-solid fa-bullhorn"></i> Exam Updates</a>
             <a class="amb-sidebar-link {% if cur == 'tests' %}active{% endif %}" href="{% url 'dashboard:tests' %}"><i class="fa-solid fa-file-circle-question"></i> Mock Tests</a>
             <a class="amb-sidebar-link {% if cur == 'results' %}active{% endif %}" href="{% url 'dashboard:results' %}"><i class="fa-solid fa-trophy"></i> Results</a>
+            <a class="amb-sidebar-link {% if cur == 'alumni' %}active{% endif %}" href="{% url 'dashboard:alumni' %}"><i class="fa-solid fa-user-tie"></i> Alumni &amp; Placements</a>
             {% endif %}
 
             {% if user.is_admin_staff %}

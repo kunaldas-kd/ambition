@@ -24,7 +24,22 @@
         </div>
     </div>
     <div class="col-lg-8">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a href="{% url 'dashboard:students' %}?type=current" class="btn btn-sm {% if alumni_filter == 'current' %}btn-amb-primary{% else %}btn-outline-secondary{% endif %}">
+                Current Students ({{ current_count }})
+            </a>
+            <a href="{% url 'dashboard:students' %}?type=alumni" class="btn btn-sm {% if alumni_filter == 'alumni' %}btn-amb-primary{% else %}btn-outline-secondary{% endif %}">
+                Separated Alumni ({{ alumni_count }})
+            </a>
+            <a href="{% url 'dashboard:students' %}?type=all" class="btn btn-sm {% if alumni_filter == 'all' %}btn-amb-primary{% else %}btn-outline-secondary{% endif %}">
+                All Records
+            </a>
+            <a href="{% url 'dashboard:alumni' %}" class="btn btn-sm btn-outline-success ms-auto">
+                <i class="fa-solid fa-user-tie me-1"></i> Open Alumni Directory &amp; Contacts
+            </a>
+        </div>
         <form method="get" class="amb-card p-3 mb-3">
+            <input type="hidden" name="type" value="{{ alumni_filter }}">
             <div class="row g-2">
                 <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search name, mobile, ID..."></div>
                 <div class="col-md-3">
@@ -89,13 +104,28 @@
                             </td>
                             <td><span class="badge {% if s.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if s.is_active %}Active{% else %}Inactive{% endif %}</span></td>
                             <td>
-                                <a href="?edit={{ s.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
-                                <form method="post" class="d-inline">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="toggle_active">
-                                    <input type="hidden" name="student_id" value="{{ s.id }}">
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm">{% if s.is_active %}Deactivate{% else %}Activate{% endif %}</button>
-                                </form>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <a href="?edit={{ s.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                    {% if not s.is_alumni %}
+                                    <a href="{% url 'dashboard:alumni' %}?promote={{ s.id }}" class="btn btn-outline-success btn-sm" title="Register as Placed Alumni">Make Alumni</a>
+                                    {% else %}
+                                    <span class="badge text-bg-info align-self-center">Alumni</span>
+                                    {% endif %}
+                                    <form method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="toggle_active">
+                                        <input type="hidden" name="student_id" value="{{ s.id }}">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">{% if s.is_active %}Deactivate{% else %}Activate{% endif %}</button>
+                                    </form>
+                                    {% if not s.is_active %}
+                                    <form method="post" class="d-inline" onsubmit="return confirm('Permanently delete deactivated student {{ s.full_name|escapejs }} ({{ s.student_code|escapejs }})?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_student">
+                                        <input type="hidden" name="student_id" value="{{ s.id }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash-can me-1"></i>Delete</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                         {% empty %}

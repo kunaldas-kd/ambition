@@ -35,6 +35,11 @@ class StudentProfile(TimeStampedModel):
         related_name="interested_students",
     )
     privacy_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    is_alumni = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="True once Admin registers this student as a passed-out / placed Alumni.",
+    )
     is_active = models.BooleanField(default=True, db_index=True)
 
     class Meta:

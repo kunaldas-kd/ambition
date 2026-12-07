@@ -14,7 +14,7 @@ from materials.models import Material
 from notices.models import CurrentAffairsArticle, Notice
 from notifications.models import DEFAULT_CLASS_REMINDER_BODY, NotificationTemplate, ReminderSetting
 from payments.models import PaymentRecord
-from results.models import PublishedResult
+from results.models import Alumni, PublishedResult
 from students.models import Enrolment
 
 
@@ -39,6 +39,7 @@ class Command(BaseCommand):
             FAQ.objects.filter(is_demo=True).delete()
             FacultyProfile.objects.filter(is_demo=True).delete()
             PublishedResult.objects.filter(is_demo=True).delete()
+            Alumni.objects.filter(is_demo=True).delete()
             Testimonial.objects.filter(is_demo=True).delete()
             for dc in demo_courses:
                 try:

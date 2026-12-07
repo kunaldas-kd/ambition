@@ -1090,15 +1090,17 @@ class SyllabusAndOperationsTests(TestCase):
         enr.batch = batch
         enr.save()
 
-        # 1. Admin marks attendance on /dashboard/attendance/
+        # 1. Admin views checkbox attendance register & marks Absent (unchecked) via checkbox mode
         self.client.force_login(self.admin)
+        admin_get = self.client.get(reverse("dashboard:attendance"), {"batch": batch.id})
+        self.assertContains(admin_get, f'name="present_{student.id}"')
         att_date = "2026-12-05"
         r_admin = self.client.post(
             reverse("dashboard:attendance"),
             {
                 "batch_id": batch.id,
                 "attendance_date": att_date,
-                f"status_{student.id}": StudentAttendance.Status.ABSENT,
+                "attendance_mode": "checkbox",
                 f"remarks_{student.id}": "Sick leave informed",
             },
         )
@@ -1106,14 +1108,17 @@ class SyllabusAndOperationsTests(TestCase):
         att_rec = StudentAttendance.objects.get(batch=batch, student=student, attendance_date=att_date)
         self.assertEqual(att_rec.status, StudentAttendance.Status.ABSENT)
 
-        # 2. Assigned Faculty updates attendance on /faculty/batches/<id>/ -> allowed; unassigned batch -> 403
+        # 2. Assigned Faculty updates attendance as Present (checked) via checkbox mode on /faculty/batches/<id>/
         self.client.force_login(faculty_user)
+        fac_get = self.client.get(reverse("faculty:batch_detail", args=[batch.id]))
+        self.assertContains(fac_get, f'name="present_{student.id}"')
         r_fac = self.client.post(
             reverse("faculty:batch_detail", args=[batch.id]),
             {
                 "action": "mark_attendance",
                 "attendance_date": "2026-12-06",
-                f"status_{student.id}": StudentAttendance.Status.PRESENT,
+                "attendance_mode": "checkbox",
+                f"present_{student.id}": "1",
                 f"remarks_{student.id}": "Attended morning lecture",
             },
         )

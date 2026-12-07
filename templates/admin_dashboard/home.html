@@ -123,6 +123,40 @@
 </div>
 
 <div class="row g-4">
+    {% if is_ops %}
+    <div class="col-12">
+        <div class="amb-card p-4 border-success-subtle">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h5 mb-0"><i class="fa-solid fa-building-columns text-success me-1"></i> Recent Razorpay Online Settlements (INR {{ razorpay_total|default:"0.00" }})</h2>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'dashboard:settings' %}#razorpay-settings" class="btn btn-outline-secondary btn-sm">Bank &amp; API Setup</a>
+                    <a href="{% url 'dashboard:payments' %}" class="btn btn-outline-success btn-sm">All Payments</a>
+                </div>
+            </div>
+            <div class="small text-muted mb-2">
+                Gateway: <strong>{% if razorpay_cfg.has_live_keys %}Live Razorpay API{% else %}Sandbox Mode{% endif %}</strong>
+                {% if razorpay_cfg.bank_name or razorpay_cfg.account_masked %}
+                &bull; Settlement Bank: <strong>{{ razorpay_cfg.bank_name }} {{ razorpay_cfg.account_masked }}</strong> {% if razorpay_cfg.ifsc %}({{ razorpay_cfg.ifsc }}){% endif %}
+                {% endif %}
+            </div>
+            {% for rp in recent_razorpay_payments %}
+            <div class="border-top py-2 d-flex flex-wrap justify-content-between align-items-center small">
+                <div>
+                    <strong>{{ rp.student.full_name }}</strong> ({{ rp.student.student_code }}) &bull; {{ rp.course_display }}<br>
+                    <span class="text-muted">Payment ID: <code>{{ rp.payment_reference }}</code> &bull; Receipt: {{ rp.receipt_number }}</span>
+                </div>
+                <div class="text-end">
+                    <strong class="text-success">INR {{ rp.amount_paid }}</strong><br>
+                    <span class="text-muted">{{ rp.payment_date|date:"d M Y" }}</span>
+                </div>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-0">No Razorpay online settlements received yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
     <div class="col-lg-6">
         <div class="amb-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">

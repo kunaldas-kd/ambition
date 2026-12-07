@@ -7,9 +7,11 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from accounts.portal_sessions import PORTAL_STUDENT
 from core.models import SiteSetting
 from courses.models import Category, Course
 from marketing.models import CommunicationConsent
+from students.models import StudentProfile
 
 from .forms import PublicEnquiryForm
 from .models import Enquiry
@@ -36,11 +38,43 @@ def build_whatsapp_draft_url(enquiry: Enquiry, whatsapp_number: str) -> str:
     return f"https://wa.me/{digits}?text={quote(text)}"
 
 
+def _logged_in_student_initial(request) -> tuple[dict, object | None]:
+    """Return autofill initial data (name, mobile, email) when a student portal session is active."""
+    portal_users = getattr(request, "portal_users", {}) or {}
+    student_user = portal_users.get(PORTAL_STUDENT)
+    if student_user is None and request.user.is_authenticated and getattr(request.user, "is_student_user", False):
+        student_user = request.user
+    if not student_user:
+        return {}, None
+
+    profile = StudentProfile.objects.filter(user=student_user).first()
+    full_name = (
+        (profile.full_name.strip() if profile and profile.full_name else "")
+        or (student_user.full_name or "").strip()
+        or (student_user.get_full_name() or "").strip()
+    )
+    mobile = (
+        (profile.mobile.strip() if profile and profile.mobile else "")
+        or (student_user.mobile_number or "").strip()
+    )
+    email = (student_user.email or "").strip()
+
+    initial = {}
+    if full_name:
+        initial["student_name"] = full_name
+    if mobile:
+        initial["mobile_number"] = mobile
+    if email:
+        initial["email"] = email
+    return initial, student_user
+
+
 @require_http_methods(["GET", "POST"])
 def admission_view(request):
     site = SiteSetting.get_solo()
     wa_number = site.whatsapp_number or getattr(settings, "AMBITION_WHATSAPP_NUMBER", "")
-    initial = {}
+    student_initial, student_user = _logged_in_student_initial(request)
+    initial = dict(student_initial)
     course_slug = request.GET.get("course")
     if course_slug:
         course = Course.objects.filter(slug=course_slug, is_published=True, is_active=True).first()
@@ -96,7 +130,7 @@ def admission_view(request):
                 request,
                 "Thank you! Your admission enquiry has been saved in our system. Our counselling desk will contact you.",
             )
-            form = PublicEnquiryForm()
+            form = PublicEnquiryForm(initial=student_initial)
     else:
         form = PublicEnquiryForm(initial=initial)
 
@@ -110,5 +144,6 @@ def admission_view(request):
             "submitted_enquiry": submitted_enquiry,
             "whatsapp_url": whatsapp_url,
             "wa_configured": bool(wa_number),
+            "autofilled_student": student_user,
         },
     )

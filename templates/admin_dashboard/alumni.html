@@ -1,0 +1,180 @@
+{% extends "admin_dashboard/base_admin.html" %}
+{% block title %}Alumni &amp; Placements Directory | Admin Console{% endblock %}
+{% block admin_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Alumni &amp; Placements Management</h1>
+        <p class="small text-muted mb-0">
+            Separate registry for passed-out &amp; placed students. Private contact numbers are kept in this directory only and promotional posters/details appear on the homepage once verified &amp; published.
+        </p>
+    </div>
+    <a href="{% url 'results:alumni_list' %}" target="_blank" class="btn btn-outline-primary btn-sm">
+        <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> View Public Alumni Wall
+    </a>
+</div>
+
+{% include "admin_dashboard/_excel_import_card.html" with module_key="alumni" module_label="Alumni & Placements" %}
+
+<div class="row g-3 mb-4">
+    <div class="col-4">
+        <div class="amb-stat-card navy">
+            <div class="small text-muted">Total Registered Alumni</div>
+            <div class="h4 mb-0">{{ total_alumni }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="amb-stat-card green">
+            <div class="small text-muted">Published on Homepage</div>
+            <div class="h4 mb-0">{{ published_alumni }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="amb-stat-card gold">
+            <div class="small text-muted">Pending Verification / Draft</div>
+            <div class="h4 mb-0">{{ pending_alumni }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="amb-card p-4">
+            <h2 class="h5 mb-3">
+                {% if editing %}Edit Alumni: {{ editing.student_name }}{% else %}Register Alumni &amp; Upload Poster{% endif %}
+            </h2>
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger small py-2">{{ form.non_field_errors }}</div>
+            {% endif %}
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save">
+                {% if editing %}<input type="hidden" name="instance_id" value="{{ editing.id }}">{% endif %}
+                {{ form.as_p }}
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">
+                        {% if editing %}Update Alumni{% else %}Save &amp; Register Alumni{% endif %}
+                    </button>
+                    {% if editing %}<a href="{% url 'dashboard:alumni' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>{% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <form method="get" class="amb-card p-3 mb-3 row g-2">
+            <div class="col-md-4">
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search name, phone, job, dept, exam...">
+            </div>
+            <div class="col-md-3">
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">All Job Sectors</option>
+                    {% for c in categories_list %}
+                    <option value="{{ c }}" {% if selected_category|lower == c|lower %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="year" class="form-select form-select-sm">
+                    <option value="">All Years</option>
+                    {% for y in years_list %}
+                    <option value="{{ y }}" {% if selected_year == y|stringformat:'s' %}selected{% endif %}>{{ y }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-1">
+                <button type="submit" class="btn btn-amb-primary btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'dashboard:alumni' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+
+        <div class="amb-card p-3">
+            <h2 class="h5 mb-3">Alumni Contacts &amp; Placement Directory</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead>
+                        <tr>
+                            <th>Poster / Photo</th>
+                            <th>Alumni Details</th>
+                            {% if is_ops %}<th>Private Contact (Admin Only)</th>{% endif %}
+                            <th>Job &amp; Exam</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in page_obj %}
+                        <tr>
+                            <td>
+                                {% if a.display_image %}
+                                <img src="{{ a.display_image.url }}" alt="{{ a.student_name }}" class="rounded border object-fit-cover" style="width:52px; height:52px;">
+                                {% else %}
+                                <span class="badge text-bg-light border">No Image</span>
+                                {% endif %}
+                                {% if a.poster_image and a.photo %}
+                                <div class="text-muted" style="font-size:0.7rem;">Poster + Photo</div>
+                                {% elif a.poster_image %}
+                                <div class="text-muted" style="font-size:0.7rem;">Poster</div>
+                                {% elif a.photo %}
+                                <div class="text-muted" style="font-size:0.7rem;">Photo</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <strong>{{ a.student_name }}</strong>
+                                {% if a.student %}<br><span class="badge text-bg-info">ID: {{ a.student.student_code }}</span>{% endif %}
+                                {% if a.course %}<div class="text-muted">{{ a.course.title }}</div>{% endif %}
+                                {% if a.batch_label %}<div class="text-muted">{{ a.batch_label }}</div>{% endif %}
+                            </td>
+                            {% if is_ops %}
+                            <td>
+                                {% if a.phone_number %}<div><i class="fa-solid fa-phone me-1 text-primary"></i>{{ a.phone_number }}</div>{% endif %}
+                                {% if a.email %}<div class="text-muted"><i class="fa-regular fa-envelope me-1"></i>{{ a.email }}</div>{% endif %}
+                                {% if not a.phone_number and not a.email %}<span class="text-muted">—</span>{% endif %}
+                            </td>
+                            {% endif %}
+                            <td>
+                                <div class="fw-semibold text-primary">{{ a.job_title }}</div>
+                                {% if a.organization %}<div>{{ a.organization }}</div>{% endif %}
+                                <div class="text-muted">{{ a.exam_cleared }} ({{ a.passing_year }})</div>
+                                {% if a.job_category %}<span class="badge text-bg-light border">{{ a.job_category }}</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if a.is_eligible_for_public %}
+                                <span class="badge text-bg-success">Published</span>
+                                {% elif a.is_verified %}
+                                <span class="badge text-bg-warning text-dark">Verified (Draft)</span>
+                                {% else %}
+                                <span class="badge text-bg-secondary">Pending Review</span>
+                                {% endif %}
+                                {% if a.is_featured %}<div class="mt-1"><span class="badge text-bg-primary">Featured</span></div>{% endif %}
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <a href="?edit={{ a.id }}" class="btn btn-outline-primary btn-sm">Edit</a>
+                                    <form method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="verify_publish">
+                                        <input type="hidden" name="alumni_id" value="{{ a.id }}">
+                                        <button type="submit" class="btn btn-outline-success btn-sm">
+                                            {% if a.is_published %}Unpublish{% else %}Verify &amp; Publish{% endif %}
+                                        </button>
+                                    </form>
+                                    <form method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="alumni_id" value="{{ a.id }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" data-confirm="Delete this alumni record?">Del</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No alumni records registered yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}

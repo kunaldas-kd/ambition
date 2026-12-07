@@ -1,11 +1,12 @@
 """Public website core views (Home, About, Contact, FAQ, Legal pages, Error handlers)."""
+from django.db.models import Count
 from django.shortcuts import render
 
 from courses.models import Category, Course
 from faculty.models import FacultyProfile
 from materials.models import Material
 from notices.models import CurrentAffairsArticle, Notice
-from results.models import PublishedResult
+from results.models import Alumni, PublishedResult
 
 from .models import FAQ, Testimonial
 
@@ -28,6 +29,23 @@ def home_view(request):
     public_materials = Material.objects.filter(is_active=True, is_public=True)[:4]
     latest_affairs = CurrentAffairsArticle.objects.filter(is_published=True)[:3]
 
+    alumni_base = Alumni.objects.filter(
+        is_published=True, is_verified=True, consent_obtained=True
+    ).select_related("course")
+    alumni_total_count = alumni_base.count()
+    alumni_showcase = list(alumni_base[:6])
+    alumni_job_breakdown = list(
+        alumni_base.exclude(job_category="")
+        .values("job_category")
+        .annotate(count=Count("id"))
+        .order_by("-count", "job_category")[:6]
+    )
+    alumni_role_breakdown = list(
+        alumni_base.values("job_title", "organization")
+        .annotate(count=Count("id"))
+        .order_by("-count", "job_title")[:6]
+    )
+
     return render(
         request,
         "public/home.html",
@@ -40,6 +58,10 @@ def home_view(request):
             "testimonials": testimonials,
             "public_materials": public_materials,
             "latest_affairs": latest_affairs,
+            "alumni_total_count": alumni_total_count,
+            "alumni_showcase": alumni_showcase,
+            "alumni_job_breakdown": alumni_job_breakdown,
+            "alumni_role_breakdown": alumni_role_breakdown,
         },
     )
 

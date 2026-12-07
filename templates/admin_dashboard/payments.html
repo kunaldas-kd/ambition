@@ -7,23 +7,44 @@
         <div class="small text-muted">
             Institute Defaults &mdash;
             <strong>Admission Fee:</strong> INR {{ default_admission_fee }} &bull;
-            <strong>Monthly Fee:</strong> INR {{ default_monthly_fee }}
+            <strong>Monthly Fee:</strong> INR {{ default_monthly_fee }} &bull;
+            <strong>Billing Start Date:</strong> {{ billing_start_date|date:"d M Y"|default:"Not set" }}
             <a href="{% url 'dashboard:settings' %}" class="ms-2 text-decoration-none"><i class="fa-solid fa-sliders me-1"></i>Edit in Settings</a>
         </div>
     </div>
-    <button class="btn btn-outline-success btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#excelImportCollapse" aria-expanded="false">
-        <i class="fa-solid fa-file-excel me-1"></i> Bulk Excel (.xlsx)
-    </button>
+    <div class="d-flex gap-2">
+        <a href="{% url 'dashboard:settings' %}#payment-switches" class="btn btn-outline-primary btn-sm">
+            <i class="fa-solid fa-toggle-on me-1"></i> Payment Switches
+        </a>
+        <button class="btn btn-outline-success btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#excelImportCollapse" aria-expanded="false">
+            <i class="fa-solid fa-file-excel me-1"></i> Bulk Excel (.xlsx)
+        </button>
+    </div>
 </div>
 
 <div class="collapse mb-3" id="excelImportCollapse">
     {% include "admin_dashboard/_excel_import_card.html" with module_key="payments" module_label="Payments" %}
 </div>
 
-<div class="alert alert-info small mb-4">
+<div class="alert alert-info small mb-3">
     <i class="fa-solid fa-calendar-check me-1"></i>
     <strong>One Control Form &bull; Online &amp; Offline Desk Collection:</strong>
-    Use the single <strong>Payment Control Form</strong> on the left to collect Monthly/Arrears/1-Year Advance fees, record Admission or Custom receipts, generate Monthly Schedules, or settle Pending Months via <strong>Offline (Cash / Cheque)</strong> or <strong>Online (Google Pay / PhonePe / UPI QR / Bank Transfer)</strong>.
+    Use the single <strong>Payment Control Form</strong> on the left to collect Monthly/Arrears/1-Year Advance fees, record Admission or Custom receipts, generate Monthly Schedules, or settle Pending Months via <strong>Offline (Cash / Cheque)</strong> or <strong>Online (Google Pay / PhonePe / UPI QR / Bank Transfer / Razorpay)</strong>.
+</div>
+
+<div class="alert {% if razorpay_cfg.has_live_keys %}alert-success{% else %}alert-warning{% endif %} small d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <i class="fa-solid fa-building-columns me-1"></i>
+        <strong>Razorpay Direct Settlement:</strong>
+        {% if razorpay_cfg.has_live_keys %}Live API Connected{% else %}Sandbox Mode (add API keys for real bank transfer){% endif %}
+        &bull; <strong>Received via Razorpay:</strong> INR {{ razorpay_collected_total }}
+        {% if razorpay_cfg.bank_name or razorpay_cfg.account_masked %}
+        &bull; <strong>Linked Bank:</strong> {{ razorpay_cfg.bank_name }} {{ razorpay_cfg.account_masked }} {% if razorpay_cfg.ifsc %}({{ razorpay_cfg.ifsc }}){% endif %}
+        {% elif razorpay_cfg.upi_id %}
+        &bull; <strong>VPA:</strong> {{ razorpay_cfg.upi_id }}
+        {% endif %}
+    </div>
+    <a href="{% url 'dashboard:settings' %}#razorpay-settings" class="btn btn-sm btn-outline-dark">Configure Razorpay &amp; Bank</a>
 </div>
 
 <div class="row g-3 mb-4">
@@ -244,8 +265,68 @@
         </div>
     </div>
 
-    <!-- Right Column: Pending Arrears + Filter & Receipts + Monthly Ledger -->
+    <!-- Right Column: Pending Verifications + Pending Arrears + Filter & Receipts + Monthly Ledger -->
     <div class="col-lg-7 d-grid gap-4 align-content-start">
+        {% if pending_verifications %}
+        <div class="amb-card p-3 border-info">
+            <h2 class="h5 mb-2"><i class="fa-solid fa-user-check text-primary me-1"></i> Pending Course Purchase Verifications (Online UTR &amp; Desk)</h2>
+            <p class="small text-muted mb-3">Match the student's submitted Transaction / UTR Reference ID with your bank/UPI statement (or collect cash at Desk) before activating enrolment.</p>
+            <div class="d-grid gap-2">
+                {% for pv in pending_verifications %}
+                <div class="border rounded-3 p-2 bg-light small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>{{ pv.student.full_name }}</strong> ({{ pv.student.student_code }}) &bull; {{ pv.course_display }}<br>
+                        <span class="badge {% if pv.payment_reference %}text-bg-info text-dark{% else %}text-bg-warning text-dark{% endif %}">
+                            {% if pv.payment_reference %}Online UTR Submitted{% else %}Institute Desk Visit{% endif %}
+                        </span>
+                        {% if pv.payment_reference %}<strong class="ms-1">Ref: <code>{{ pv.payment_reference }}</code></strong>{% endif %}
+                        &bull; <strong>INR {{ pv.total_fee }}</strong> ({{ pv.get_payment_method_display }})
+                    </div>
+                    <form method="post" class="d-flex align-items-center gap-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="verify_activate_purchase">
+                        <input type="hidden" name="payment_id" value="{{ pv.id }}">
+                        <button type="submit" class="btn btn-success btn-sm">
+                            <i class="fa-solid fa-check-double me-1"></i> Verify &amp; Activate
+                        </button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if pending_bills %}
+        <div class="amb-card p-3 border-primary-subtle">
+            <h2 class="h5 mb-2"><i class="fa-solid fa-file-invoice-dollar text-primary me-1"></i> Generated Bills &mdash; Clear One by One at Desk</h2>
+            <p class="small text-muted mb-3">Bills auto-generate from the 25th of each month after the configured Billing Start Date. Students can pay online via Razorpay or clear individual bills at the Desk below.</p>
+            <div class="d-grid gap-2">
+                {% for bill in pending_bills %}
+                <div class="border rounded-3 p-2 bg-light small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>{{ bill.student.full_name }}</strong> ({{ bill.student.student_code }}) &bull; {{ bill.course.title }}<br>
+                        <span class="fw-semibold">{{ bill.month_label }}</span> ({{ bill.window_display }})
+                        {% if bill.is_overdue %}<span class="badge text-bg-danger ms-1">Overdue</span>{% endif %}
+                        &bull; <strong class="text-primary">Due: INR {{ bill.pending_amount }}</strong>
+                    </div>
+                    <form method="post" class="d-flex flex-wrap align-items-center gap-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="clear_single_due_desk">
+                        <input type="hidden" name="schedule_id" value="{{ bill.id }}">
+                        <select name="payment_method" class="form-select form-select-sm" style="width:auto;" aria-label="Payment Method">
+                            {% for val, lbl in payment_methods %}
+                            <option value="{{ val }}" {% if val == 'cash' %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" name="payment_reference" class="form-control form-control-sm" style="width:120px;" placeholder="Ref (opt.)">
+                        <button type="submit" class="btn btn-success btn-sm">Clear Bill</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if arrears_groups %}
         <div class="amb-card p-3 border-warning">
             <h2 class="h5 mb-3"><i class="fa-solid fa-clock-rotate-left text-warning me-1"></i> Pending / Missed Months &amp; Arrears</h2>

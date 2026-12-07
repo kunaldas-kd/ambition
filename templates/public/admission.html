@@ -37,7 +37,14 @@
 
                 <div class="amb-card p-4">
                     <h2 class="h4 mb-1">Admission Enquiry Form</h2>
-                    <p class="small text-muted mb-4">All required fields are validated on both your browser and our server.</p>
+                    <p class="small text-muted mb-3">All required fields are validated on both your browser and our server.</p>
+
+                    {% if autofilled_student %}
+                    <div class="alert alert-info small py-2 mb-3" role="status">
+                        <i class="fa-solid fa-user-check me-1"></i>
+                        Signed in as <strong>{{ autofilled_student.display_name }}</strong> &mdash; your personal details are autofilled. Fill in what you want to enquire about below.
+                    </div>
+                    {% endif %}
 
                     <form method="post" novalidate data-loading-submit>
                         {% csrf_token %}
@@ -124,9 +131,15 @@
                     </ol>
                 </div>
                 <div class="amb-card p-4 bg-light">
+                    {% if autofilled_student %}
+                    <h3 class="h6 mb-2">Student Portal</h3>
+                    <p class="small text-muted mb-3">Return anytime to view your enrolled courses, batch timetable, mock tests, and fee receipts.</p>
+                    <a href="{% url 'students:dashboard' %}" class="btn btn-amb-gold btn-sm">Back to Student Dashboard</a>
+                    {% else %}
                     <h3 class="h6 mb-2">Already Decided?</h3>
                     <p class="small text-muted mb-3">Register directly for a Student Portal account to access public syllabi and sample tests immediately.</p>
                     <a href="{% url 'accounts:register' %}" class="btn btn-amb-gold btn-sm">Student Portal Registration</a>
+                    {% endif %}
                 </div>
             </div>
         </div>

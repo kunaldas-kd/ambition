@@ -35,7 +35,13 @@ main {
     flex: 1 0 auto;
 }
 
-h1, h2, h3, h4, h5, h6, .font-heading {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.font-heading {
     font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -58,6 +64,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     border-radius: 8px;
     z-index: 2000;
 }
+
 .skip-link:focus {
     left: 12px;
 }
@@ -125,6 +132,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     border-radius: 10px;
     padding: 0.6rem 1.25rem;
 }
+
 .btn-amb-primary:hover {
     background-color: var(--amb-royal-dark);
     border-color: var(--amb-royal-dark);
@@ -139,6 +147,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     border-radius: 10px;
     padding: 0.6rem 1.25rem;
 }
+
 .btn-amb-gold:hover {
     background-color: #D97706;
     border-color: #D97706;
@@ -152,6 +161,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     font-weight: 600;
     border-radius: 10px;
 }
+
 .btn-amb-navy:hover {
     background-color: var(--amb-navy-light);
     color: #FFFFFF;
@@ -160,7 +170,7 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 /* Hero Section */
 .amb-hero {
     background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.32), transparent 45%),
-                linear-gradient(135deg, #101D3A 0%, #162952 60%, #1D356A 100%);
+        linear-gradient(135deg, #101D3A 0%, #162952 60%, #1D356A 100%);
     color: #FFFFFF;
     padding: 4rem 0 3.5rem;
     position: relative;
@@ -197,9 +207,17 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     box-shadow: var(--amb-shadow-sm);
 }
 
-.amb-stat-card.gold { border-left-color: var(--amb-gold); }
-.amb-stat-card.navy { border-left-color: var(--amb-navy); }
-.amb-stat-card.green { border-left-color: #10B981; }
+.amb-stat-card.gold {
+    border-left-color: var(--amb-gold);
+}
+
+.amb-stat-card.navy {
+    border-left-color: var(--amb-navy);
+}
+
+.amb-stat-card.green {
+    border-left-color: #10B981;
+}
 
 .amb-badge-soft {
     background-color: #EFF6FF;
@@ -300,9 +318,11 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     .amb-dashboard-shell {
         flex-direction: column;
     }
+
     .amb-sidebar {
         width: 100%;
     }
+
     .amb-dashboard-content {
         padding: 1rem;
     }
@@ -312,7 +332,27 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     .amb-hero {
         padding: 2.5rem 0;
     }
+
     .amb-hero h1 {
         font-size: 1.75rem;
     }
+}
+
+/* Password visibility eye toggle */
+.amb-pw-group .amb-pw-toggle {
+    border-color: #ced4da;
+    background-color: #FFFFFF;
+    color: var(--amb-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    cursor: pointer;
+}
+
+.amb-pw-group .amb-pw-toggle:hover,
+.amb-pw-group .amb-pw-toggle:focus {
+    background-color: #F1F5F9;
+    color: var(--amb-navy);
+    border-color: #94A3B8;
 }

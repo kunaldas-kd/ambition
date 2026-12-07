@@ -18,16 +18,26 @@ from core.permissions import role_required
 from core.validators import parse_int_id
 from courses.models import Course
 from marketing.models import CommunicationConsent
-from notifications.models import NotificationPreference
+from notifications.models import NotificationLog, NotificationPreference
 from payments.models import MonthlyFeeSchedule, PaymentRecord
-from payments.services import generate_monthly_dues, record_multi_month_payment, settle_pending_monthly_dues
-from results.models import PublishedResult
+from payments.razorpay_service import get_razorpay_config
+from payments.services import (
+    auto_generate_monthly_bills_as_of,
+    clear_single_generated_due,
+    generate_monthly_dues,
+    get_enabled_payment_methods,
+    is_payment_method_enabled,
+    record_multi_month_payment,
+    settle_pending_monthly_dues,
+)
+from results.models import Alumni, PublishedResult
 from students.models import Enrolment, StudentProfile
 
 from .forms import (
     AdminEnquiryEditForm,
     AdminStudentCreateForm,
     AdminStudentEditForm,
+    AlumniForm,
     EnrolmentForm,
     GenerateMonthlyDueForm,
     MockTestForm,
@@ -237,13 +247,46 @@ def students_manage_view(request):
             AuditLog.record(request, "STUDENT_TOGGLE_ACTIVE", f"Toggled active={student.is_active} for {student.student_code}", "StudentProfile", student.id)
             messages.success(request, f"Updated account status for {student.full_name}.")
             return redirect("dashboard:students")
+        elif action == "delete_student":
+            student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=parse_int_id(request.POST.get("student_id")))
+            if student.is_active:
+                messages.error(request, f"Deactivate '{student.full_name}' first before deleting the student record.")
+                return redirect("dashboard:students")
+            stu_id = student.id
+            stu_code = student.student_code
+            stu_name = student.full_name
+            stu_user = student.user
+            stu_email = stu_user.email if stu_user else ""
+            with transaction.atomic():
+                # Clear PROTECT-linked payments first so deleting the deactivated student succeeds cleanly
+                PaymentRecord.objects.filter(student=student).delete()
+                student.delete()
+                if stu_user and stu_user.role == User.Role.STUDENT:
+                    stu_user.delete()
+                AuditLog.record(
+                    request,
+                    "STUDENT_DELETED",
+                    f"Deleted deactivated student {stu_code} ({stu_name}, {stu_email}).",
+                    "StudentProfile",
+                    stu_id,
+                )
+            messages.info(request, f"Deactivated student '{stu_name}' ({stu_code}) has been deleted permanently.")
+            return redirect("dashboard:students")
 
     q = (request.GET.get("q") or "").strip()
     course_id = (request.GET.get("course") or "").strip()
     course_id_int = parse_int_id(course_id)
     batch_id = (request.GET.get("batch") or "").strip()
     batch_id_int = parse_int_id(batch_id)
+    alumni_filter = (request.GET.get("type") or "current").strip().lower()
+    if alumni_filter not in {"current", "alumni", "all"}:
+        alumni_filter = "current"
+
     qs = StudentProfile.objects.select_related("user", "course_interest").prefetch_related("enrolments__course", "enrolments__batch")
+    if alumni_filter == "current":
+        qs = qs.filter(is_alumni=False)
+    elif alumni_filter == "alumni":
+        qs = qs.filter(is_alumni=True)
     if q:
         qs = qs.filter(Q(full_name__icontains=q) | Q(mobile__icontains=q) | Q(student_code__icontains=q) | Q(user__email__icontains=q))
     if course_id_int:
@@ -273,6 +316,9 @@ def students_manage_view(request):
             "q": q,
             "selected_course": course_id,
             "selected_batch": batch_id,
+            "alumni_filter": alumni_filter,
+            "current_count": StudentProfile.objects.filter(is_alumni=False).count(),
+            "alumni_count": StudentProfile.objects.filter(is_alumni=True).count(),
         },
     )
 
@@ -512,7 +558,7 @@ def enquiries_manage_view(request):
             "batches": Batch.objects.filter(is_archived=False),
             "staff_users": User.objects.filter(role__in=[User.Role.SUPER_ADMIN, User.Role.ADMIN]),
             "status_choices": Enquiry.Status.choices,
-            "payment_methods": PaymentRecord.Method.choices,
+            "payment_methods": get_enabled_payment_methods(include_razorpay=False),
             "default_admission_fee": SiteSetting.get_solo().default_admission_fee,
             "editing_enquiry": editing_enquiry,
             "edit_form": edit_form,
@@ -648,6 +694,8 @@ def payments_manage_view(request):
     from decimal import Decimal
 
     site = SiteSetting.get_solo()
+    if request.method == "GET":
+        auto_generate_monthly_bills_as_of()
     monthly_initial = {"monthly_fee": site.default_monthly_fee} if site.default_monthly_fee and site.default_monthly_fee > 0 else {}
 
     edit_id = parse_int_id(request.GET.get("edit"))
@@ -728,6 +776,9 @@ def payments_manage_view(request):
                 crs = get_object_or_404(Course, pk=crs_pk)
                 raw_amt = (request.POST.get("amount_paid") or "").strip()
                 method = request.POST.get("payment_method") or PaymentRecord.Method.CASH
+                if not is_payment_method_enabled(method, site=site):
+                    messages.error(request, "Selected payment option is currently turned off in Payment Switches.")
+                    return redirect("dashboard:payments")
                 ref = (request.POST.get("payment_reference") or "").strip()
                 try:
                     paid_arg = Decimal(raw_amt) if raw_amt else None
@@ -751,6 +802,103 @@ def payments_manage_view(request):
                 except (InvalidOperation, ValueError) as exc:
                     monthly_form = MonthlyPaymentForm(request.POST)
                     messages.error(request, f"Could not settle pending dues: {exc}")
+        elif action == "verify_activate_purchase":
+            pr_id = parse_int_id(request.POST.get("payment_id"))
+            pr = get_object_or_404(
+                PaymentRecord.objects.select_related("student", "student__user", "course", "enrolment"),
+                pk=pr_id,
+            )
+            if pr.status != PaymentRecord.Status.PENDING:
+                messages.info(request, f"Payment {pr.receipt_number} is already marked as {pr.get_status_display()}.")
+                return redirect("dashboard:payments")
+
+            verified_ref = (request.POST.get("payment_reference") or "").strip()
+            with transaction.atomic():
+                if verified_ref:
+                    pr.payment_reference = verified_ref
+                pr.amount_paid = pr.total_fee
+                pr.status = PaymentRecord.Status.PAID
+                pr.payment_date = timezone.localdate()
+                pr.recorded_by = request.user
+                verify_stamp = f"Verified by {request.user.email} on {timezone.localdate().isoformat()}."
+                pr.notes = f"{pr.notes}\n{verify_stamp}".strip() if pr.notes else verify_stamp
+                pr.save()
+
+                enr = pr.enrolment
+                if not enr and pr.course_id:
+                    enr, _ = Enrolment.objects.get_or_create(
+                        student=pr.student,
+                        course=pr.course,
+                        defaults={"status": Enrolment.Status.ACTIVE},
+                    )
+                if enr:
+                    enr.status = Enrolment.Status.ACTIVE
+                    enr.notes = f"Activated after institute verification ({pr.receipt_number}, Ref: {pr.payment_reference or 'Desk'})."
+                    enr.save(update_fields=["status", "notes", "updated_at"])
+                    if pr.enrolment_id != enr.id:
+                        pr.enrolment = enr
+                        pr.save(update_fields=["enrolment", "updated_at"])
+
+                if pr.student and pr.student.user_id:
+                    course_title = pr.course.title if pr.course_id else "Course Enrolment"
+                    NotificationLog.objects.create(
+                        recipient_user=pr.student.user,
+                        student=pr.student,
+                        notification_type=NotificationLog.NotificationType.ADMISSION,
+                        channel=NotificationLog.Channel.IN_APP,
+                        recipient_address=pr.student.user.email,
+                        subject=f"Course Activated: {course_title}",
+                        message_body=(
+                            f"Your payment (Receipt {pr.receipt_number}, Ref: {pr.payment_reference or 'Desk'}) "
+                            f"has been verified by AMBITION. Your enrolment in {course_title} is now Active."
+                        ),
+                        status=NotificationLog.Status.SENT,
+                        sent_at=timezone.now(),
+                    )
+
+                AuditLog.record(
+                    request,
+                    "PURCHASE_VERIFIED_ACTIVATED",
+                    f"Verified payment {pr.receipt_number} (Ref: {pr.payment_reference or 'Desk'}) and activated course for {pr.student.student_code}.",
+                    "PaymentRecord",
+                    pr.id,
+                )
+
+            messages.success(
+                request,
+                f"Verified payment {pr.receipt_number} and activated {pr.course_display} for {pr.student.full_name}.",
+            )
+            return redirect("dashboard:payments")
+        elif action == "clear_single_due_desk":
+            sched_id = parse_int_id(request.POST.get("schedule_id"))
+            schedule = get_object_or_404(MonthlyFeeSchedule.objects.select_related("student", "course"), pk=sched_id)
+            method = (request.POST.get("payment_method") or PaymentRecord.Method.CASH).strip()
+            if not is_payment_method_enabled(method, site=site):
+                messages.error(request, "Selected payment option is currently disabled by Admin.")
+                return redirect("dashboard:payments")
+            ref = (request.POST.get("payment_reference") or "").strip()
+            try:
+                pr = clear_single_generated_due(
+                    schedule=schedule,
+                    payment_method=method,
+                    payment_reference=ref,
+                    notes=f"Cleared generated bill at Institute Desk ({method}).",
+                    recorded_by=request.user,
+                )
+                AuditLog.record(
+                    request,
+                    "GENERATED_BILL_CLEARED_DESK",
+                    f"Cleared generated bill {schedule.month_label} for {schedule.student.student_code} at Desk ({pr.receipt_number}).",
+                    "PaymentRecord",
+                    pr.id,
+                )
+                messages.success(
+                    request,
+                    f"Cleared bill {schedule.month_label} for {schedule.student.full_name} ({pr.receipt_number}).",
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            return redirect("dashboard:payments")
         else:
             target_id = parse_int_id(request.POST.get("instance_id"))
             target = get_object_or_404(PaymentRecord, pk=target_id) if target_id else None
@@ -812,6 +960,13 @@ def payments_manage_view(request):
         ).aggregate(total=Sum("amount_paid"))["total"]
         or Decimal("0.00")
     )
+    razorpay_collected_total = (
+        PaymentRecord.objects.filter(
+            status__in=collected_statuses,
+            payment_method=PaymentRecord.Method.RAZORPAY,
+        ).aggregate(total=Sum("amount_paid"))["total"]
+        or Decimal("0.00")
+    )
 
     today = timezone.localdate()
     monthly_schedules = MonthlyFeeSchedule.objects.select_related("student", "course", "payment_record").all()[:40]
@@ -851,6 +1006,14 @@ def payments_manage_view(request):
         form if active_action == "save_record"
         else (due_form if active_action == "generate_dues" else monthly_form)
     )
+    pending_verifications = list(
+        PaymentRecord.objects.filter(
+            status=PaymentRecord.Status.PENDING,
+            enrolment__isnull=False,
+        )
+        .select_related("student", "course", "enrolment")
+        .order_by("created_at")
+    )
 
     paginator = Paginator(payments_qs, 15)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -860,6 +1023,7 @@ def payments_manage_view(request):
         {
             "page_obj": page_obj,
             "payments": page_obj,
+            "pending_verifications": pending_verifications,
             "form": form,
             "monthly_form": monthly_form,
             "due_form": due_form,
@@ -867,17 +1031,21 @@ def payments_manage_view(request):
             "active_action": active_action,
             "default_admission_fee": site.default_admission_fee,
             "default_monthly_fee": site.default_monthly_fee,
+            "billing_start_date": site.billing_start_date,
+            "pending_bills": pending_all,
             "editing": instance,
             "monthly_schedules": monthly_schedules,
             "arrears_groups": list(arrears_groups.values()),
             "overdue_count": overdue_count,
             "window_open_count": window_open_count,
-            "payment_methods": PaymentRecord.Method.choices,
+            "payment_methods": get_enabled_payment_methods(site, include_razorpay=False),
             "q": q,
             "selected_status": status_filter,
             "selected_mode": mode_filter,
             "online_collected_total": online_collected_total,
             "offline_collected_total": offline_collected_total,
+            "razorpay_collected_total": razorpay_collected_total,
+            "razorpay_cfg": get_razorpay_config(),
             "status_choices": PaymentRecord.Status.choices,
         },
     )
@@ -894,3 +1062,135 @@ def payment_receipt_view(request, pk):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied("Unauthorized.")
     return render(request, "admin_dashboard/payment_receipt.html", {"payment": payment})
+
+
+@role_required(*CONTENT_OR_OPS)
+@require_http_methods(["GET", "POST"])
+def alumni_manage_view(request):
+    """Separate Alumni Directory & Promotional Poster Management (Form + Excel + Student Promotion)."""
+    edit_id = parse_int_id(request.GET.get("edit"))
+    promote_id = parse_int_id(request.GET.get("promote"))
+    editing = get_object_or_404(Alumni, pk=edit_id) if edit_id else None
+
+    initial = {}
+    if not editing and promote_id:
+        stu_obj = get_object_or_404(StudentProfile.objects.select_related("user", "course_interest"), pk=promote_id)
+        latest_enr = stu_obj.enrolments.select_related("course", "batch").first()
+        initial = {
+            "student": stu_obj.id,
+            "student_name": stu_obj.full_name,
+            "phone_number": stu_obj.mobile,
+            "email": stu_obj.user.email if stu_obj.user_id else "",
+            "course": (latest_enr.course_id if latest_enr else stu_obj.course_interest_id),
+            "batch_label": latest_enr.batch.name if latest_enr and latest_enr.batch else "",
+            "passing_year": timezone.localdate().year,
+        }
+    elif not editing:
+        initial = {"passing_year": timezone.localdate().year}
+
+    form = AlumniForm(instance=editing, initial=initial if not editing else None)
+
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        if action == "delete":
+            obj = get_object_or_404(Alumni, pk=parse_int_id(request.POST.get("alumni_id")))
+            linked_stu = obj.student
+            name = obj.student_name
+            obj.delete()
+            if linked_stu:
+                linked_stu.is_alumni = False
+                linked_stu.save(update_fields=["is_alumni", "updated_at"])
+            AuditLog.record(request, "ALUMNI_DELETED", f"Removed alumni record '{name}'", "Alumni", 0)
+            messages.info(request, f"Alumni record '{name}' deleted.")
+            return redirect("dashboard:alumni")
+        if action == "verify_publish":
+            obj = get_object_or_404(Alumni, pk=parse_int_id(request.POST.get("alumni_id")))
+            obj.is_verified = True
+            obj.consent_obtained = True
+            obj.is_published = not obj.is_published
+            obj.save()
+            AuditLog.record(
+                request,
+                "ALUMNI_PUBLISH_TOGGLE",
+                f"Toggled alumni publish ({obj.is_published}) for '{obj.student_name}'",
+                "Alumni",
+                obj.id,
+            )
+            messages.success(
+                request,
+                f"Alumni '{obj.student_name}' is now {'Published' if obj.is_published else 'Unpublished'}.",
+            )
+            return redirect("dashboard:alumni")
+
+        target_id = parse_int_id(request.POST.get("instance_id"))
+        target = get_object_or_404(Alumni, pk=target_id) if target_id else None
+        editing = target
+        prev_student = target.student if target else None
+        form = AlumniForm(request.POST, request.FILES, instance=target)
+        if form.is_valid():
+            with transaction.atomic():
+                a = form.save(commit=False)
+                if not a.submitted_by:
+                    a.submitted_by = request.user
+                a.save()
+                if prev_student and prev_student != a.student:
+                    prev_student.is_alumni = False
+                    prev_student.save(update_fields=["is_alumni", "updated_at"])
+                AuditLog.record(
+                    request,
+                    "ALUMNI_SAVED",
+                    f"Saved alumni '{a.student_name}' ({a.job_title}, {a.passing_year})",
+                    "Alumni",
+                    a.id,
+                )
+            messages.success(request, f"Alumni profile for '{a.student_name}' saved in the Alumni Directory.")
+            return redirect("dashboard:alumni")
+
+    q = (request.GET.get("q") or "").strip()
+    cat_filter = (request.GET.get("category") or "").strip()
+    year_filter = parse_int_id(request.GET.get("year"))
+
+    alumni_qs = Alumni.objects.select_related("student", "course").all()
+    if q:
+        alumni_qs = alumni_qs.filter(
+            Q(student_name__icontains=q)
+            | Q(phone_number__icontains=q)
+            | Q(email__icontains=q)
+            | Q(job_title__icontains=q)
+            | Q(organization__icontains=q)
+            | Q(exam_cleared__icontains=q)
+            | Q(student__student_code__icontains=q)
+        )
+    if cat_filter:
+        alumni_qs = alumni_qs.filter(job_category__iexact=cat_filter)
+    if year_filter:
+        alumni_qs = alumni_qs.filter(passing_year=year_filter)
+
+    paginator = Paginator(alumni_qs, 15)
+    categories_list = list(
+        Alumni.objects.exclude(job_category="")
+        .values_list("job_category", flat=True)
+        .distinct()
+        .order_by("job_category")
+    )
+    years_list = list(
+        Alumni.objects.values_list("passing_year", flat=True).distinct().order_by("-passing_year")
+    )
+    return render(
+        request,
+        "admin_dashboard/alumni.html",
+        {
+            "page_obj": paginator.get_page(request.GET.get("page")),
+            "form": form,
+            "editing": editing,
+            "is_ops": request.user.is_admin_staff,
+            "total_alumni": Alumni.objects.count(),
+            "published_alumni": Alumni.objects.filter(is_published=True, is_verified=True, consent_obtained=True).count(),
+            "pending_alumni": Alumni.objects.filter(Q(is_verified=False) | Q(is_published=False)).count(),
+            "categories_list": categories_list,
+            "years_list": years_list,
+            "q": q,
+            "selected_category": cat_filter,
+            "selected_year": str(year_filter or ""),
+        },
+    )

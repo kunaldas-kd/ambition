@@ -54,7 +54,7 @@
                 <a href="{% url 'students:syllabus' e.course_id %}" class="btn btn-outline-primary btn-sm">Open Syllabus</a>
             </div>
             {% empty %}
-            <p class="small text-muted mb-0">You have no active course enrolments yet. <a href="{% url 'courses:list' %}">Browse courses</a> or contact administration.</p>
+            <p class="small text-muted mb-0">You have no active course enrolments yet. <a href="{% url 'students:purchase_courses' %}">Purchase a course</a> or submit an <a href="{% url 'admissions:admission' %}">enquiry</a>.</p>
             {% endfor %}
         </div>
     </div>
